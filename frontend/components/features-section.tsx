@@ -78,7 +78,7 @@ export function FeaturesSection() {
           <h2 className="text-4xl sm:text-5xl font-bold text-foreground mb-4 tracking-tight">
             What can you do with{' '}
             <span className="bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
-              IndusGPT?
+              IndusAI?
             </span>
           </h2>
           <p className="text-muted-foreground text-lg">Everything you need, all in one platform.</p>

@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-const MONGODB_URI = process.env.MONGODB_URI || "mongodb+srv://arshuarshad1551_db_user:6JkuroTNPdlY1W4o@ac-bomn3q2.uiextx3.mongodb.net/indusgpt?retryWrites=true&w=majority";
+const MONGODB_URI = process.env.MONGODB_URI;
 let cached = (global as any).mongoose_v3;
 
 if (!cached) {
@@ -8,6 +8,10 @@ if (!cached) {
 }
 
 async function dbConnect() {
+    if (!MONGODB_URI) {
+        throw new Error("MONGODB_URI is not set. Add it to frontend/.env.local and restart the dev server.");
+    }
+
     if (cached.conn) {
         return cached.conn;
     }
@@ -24,6 +28,7 @@ async function dbConnect() {
             return mongoose;
         }).catch((err) => {
             console.error("MongoDB connection failed:", err);
+            cached.promise = null; // allow the next request to retry instead of reusing a failed attempt
             throw err;
         });
     }

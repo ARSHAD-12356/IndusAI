@@ -29,7 +29,8 @@ export async function POST(req: Request) {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email
+                email: user.email,
+                profession: user.profession || ''
             }
         }, { status: 200 });
     } catch (error) {

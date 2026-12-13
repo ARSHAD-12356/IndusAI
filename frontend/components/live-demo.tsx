@@ -142,7 +142,7 @@ export function LiveDemoSection() {
   const currentRole = DEMO_STEPS[activeStep].role
 
   return (
-    <section className="relative py-20 md:py-28 bg-gray-50 dark:bg-slate-800 overflow-hidden border-b border-border/50">
+    <section id="live-demo" className="relative py-20 md:py-28 bg-gray-50 dark:bg-slate-800 overflow-hidden border-b border-border/50 scroll-mt-24">
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[500px] bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
 
       <div className="relative z-10 max-w-[88rem] mx-auto px-6">
@@ -154,10 +154,10 @@ export function LiveDemoSection() {
           className="text-center mb-16"
         >
           <h2 className="text-4xl sm:text-5xl font-bold text-foreground mb-4 tracking-tight">
-            See IndusGPT in Action
+            See IndusAI in Action
           </h2>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-            See how IndusGPT solves real-world problems instantly.
+            See how IndusAI solves real-world problems instantly.
           </p>
         </motion.div>
 

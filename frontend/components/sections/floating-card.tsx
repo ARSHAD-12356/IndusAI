@@ -141,7 +141,7 @@ export function FloatingCards() {
 
           {/* Footer with progress indicators */}
           <div className="relative z-10 flex items-center justify-between pt-6 border-t border-white/10 mt-6">
-            <span className="text-xs text-gray-400">IndusGPT AI</span>
+            <span className="text-xs text-gray-400">IndusAI AI</span>
             <div className="flex gap-1.5">
               {PROMPTS.map((_, idx) => (
                 <div

@@ -13,6 +13,8 @@ import {
 import { SettingsModal } from '../../components/SettingsModal'
 import { LoginSignupModal } from '../../components/LoginSignupModal'
 import { ModeToggle } from '@/components/mode-toggle'
+import { AgentDashboard } from '@/components/agent/AgentDashboard'
+import { WorkspaceModeToggle } from '@/components/agent/WorkspaceModeToggle'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { CodeBlock } from '@/components/chat/code-block'
@@ -40,6 +42,9 @@ export default function Dashboard() {
     const [activeDropdownId, setActiveDropdownId] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [activeMode, setActiveMode] = useState<'normal' | 'thinking' | 'research'>('normal')
+    const [workspaceMode, setWorkspaceMode] = useState<'agent' | 'chat'>('chat')
+    // Set when Agent Mode hands a task to Chat Mode; sent once the message state has updated
+    const [pendingAgentTask, setPendingAgentTask] = useState(false)
     const [chatSearchQuery, setChatSearchQuery] = useState('')
     const [isChatSearchActive, setIsChatSearchActive] = useState(false)
 
@@ -288,6 +293,16 @@ export default function Dashboard() {
         }
     }, [])
 
+    // Send a task handed over from Agent Mode once Chat Mode has the message.
+    // Must stay above the early return below so the hook order never changes.
+    useEffect(() => {
+        if (pendingAgentTask && workspaceMode === 'chat' && message.trim()) {
+            setPendingAgentTask(false)
+            handleSendMessage()
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pendingAgentTask, workspaceMode, message])
+
     if (!user) return null
 
     const handleReadAloud = (text: string, idx: number) => {
@@ -431,17 +446,17 @@ export default function Dashboard() {
 
         // ─── FRONTEND IDENTITY OVERRIDE with Simulated Delay ───
         if (lowerMsg === 'who are you' || lowerMsg === 'who are you?' || lowerMsg === 'tell me about yourself') {
-            responseText = "I am IndusGPT, a powerful and premium AI assistant made by ArshXCoder. I'm here to help you with everything from coding to creative writing!"
+            responseText = "I am IndusAI, a powerful and premium AI assistant made by ArshXCoder. I'm here to help you with everything from coding to creative writing!"
         } else if (lowerMsg === 'hii' || lowerMsg === 'hello' || lowerMsg === 'hey') {
-            responseText = "Hello! I am IndusGPT, developed by Md Arshad Raza. How can I assist you today?"
+            responseText = "Hello! I am IndusAI, developed by Md Arshad Raza. How can I assist you today?"
         } else if (lowerMsg.includes('who made you') || lowerMsg.includes('who developed you') || lowerMsg.includes('kisne banaya') || lowerMsg.includes('creator')) {
             responseText = "I was proudly developed by Md Arshad Raza, also known as ArshXCoder. He is a passionate developer who built me to be your ultimate AI companion."
-        } else if (lowerMsg.includes('what is indusgpt') || lowerMsg.includes('indusgpt kya hai')) {
-            responseText = "IndusGPT is a next-generation AI platform designed for speed, accuracy, and versatility. It combines advanced language models with image generation and deep research capabilities to supercharge your productivity."
+        } else if (lowerMsg.includes('what is indusai') || lowerMsg.includes('indusai kya hai') || lowerMsg.includes('what is indusgpt')) {
+            responseText = "IndusAI is a next-generation AI platform designed for speed, accuracy, and versatility. It combines advanced language models with image generation and deep research capabilities to supercharge your productivity."
         } else if (lowerMsg.includes('what can you do') || lowerMsg.includes('features')) {
             responseText = "I can assist you with coding, writing, image generation, data analysis, and deep research. Think of me as your all-in-one creative and technical partner!"
         } else if (lowerMsg.includes('is this free') || lowerMsg.includes('price') || lowerMsg.includes('cost')) {
-            responseText = "Yes! IndusGPT offers a powerful free plan for everyone. We also have a Pro plan in the works for users who need even more advanced capabilities and higher limits."
+            responseText = "Yes! IndusAI offers a powerful free plan for everyone. We also have a Pro plan in the works for users who need even more advanced capabilities and higher limits."
         } else if (lowerMsg.includes('who is umra firdous') || lowerMsg.includes('umra firdous kaun hai')) {
             const responses = [
                 "Umra Firdous is the Wife of Md Arshad Raza.",
@@ -632,6 +647,18 @@ export default function Dashboard() {
         }
     }
 
+    // Agent Mode → start a fresh chat with the task and send it
+    const handleAgentTask = (task: string) => {
+        setActiveChat(null)
+        setMessages([])
+        setHasStarted(false)
+        setActiveMode('normal')
+        setPastedImages([])
+        setMessage(task)
+        setWorkspaceMode('chat')
+        setPendingAgentTask(true)
+    }
+
     const handleChatSelect = async (chat: any) => {
         // Instant response: mark this as the active chat
         setActiveChat(chat);
@@ -735,7 +762,7 @@ export default function Dashboard() {
             />
 
             {/* ─── Sidebar Overlay (Mobile) ─── */}
-            {isMobileSidebarOpen && (
+            {isMobileSidebarOpen && workspaceMode === 'chat' && (
                 <div
                     className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] lg:hidden animate-fade-in"
                     onClick={() => setIsMobileSidebarOpen(false)}
@@ -744,7 +771,7 @@ export default function Dashboard() {
 
             {/* ─── Sidebar ─── */}
             <aside className={`
-                flex flex-col bg-sidebar border-r border-border transition-all duration-300 shrink-0
+                ${workspaceMode === 'agent' ? 'hidden' : 'flex'} flex-col bg-sidebar border-r border-border transition-all duration-300 shrink-0
                 fixed lg:relative z-[70] h-full
                 ${isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
                 ${isSidebarOpen ? 'w-[260px]' : 'w-[68px] items-center'}
@@ -1171,7 +1198,15 @@ export default function Dashboard() {
             <main className="flex-1 flex flex-col relative bg-background min-w-0 overflow-hidden">
 
                 {/* Top Toolbar */}
-                <header className="flex items-center justify-between px-4 lg:px-6 py-3.5 z-10 border-b border-border lg:border-none">
+                {workspaceMode === 'chat' && (
+                <header className="relative flex items-center justify-between px-4 lg:px-6 py-3.5 z-10 border-b border-border lg:border-none">
+                    {/* Agent / Chat mode switch */}
+                    <WorkspaceModeToggle
+                        mode={workspaceMode}
+                        onChange={setWorkspaceMode}
+                        className="absolute left-1/2 -translate-x-1/2"
+                    />
+
                     <div className="flex items-center gap-3">
                         <button
                             onClick={() => setIsMobileSidebarOpen(true)}
@@ -1180,7 +1215,7 @@ export default function Dashboard() {
                             <Menu size={20} />
                         </button>
                         <div className="flex items-center gap-2 group cursor-pointer hover:bg-accent px-2.5 py-1.5 rounded-lg transition-colors">
-                            <span className="text-lg font-bold text-foreground tracking-tight">IndusGPT</span>
+                            <span className="text-lg font-bold text-foreground tracking-tight">IndusAI</span>
                             <ChevronDown size={14} className="text-muted-foreground group-hover:text-foreground transition-colors hidden sm:block" />
                         </div>
                     </div>
@@ -1218,7 +1253,7 @@ export default function Dashboard() {
                                                         >
                                                             <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
                                                                 {msg.role === 'user' ? <User size={10} /> : <Sparkles size={10} />}
-                                                                {msg.role === 'user' ? 'You' : 'IndusGPT'}
+                                                                {msg.role === 'user' ? 'You' : 'IndusAI'}
                                                             </div>
                                                             <div className="text-sm text-foreground truncate">
                                                                 {msg.content.replace('[IMAGE]', '🖼️ Image Generation')}
@@ -1244,8 +1279,29 @@ export default function Dashboard() {
                         <ModeToggle />
                     </div>
                 </header>
+                )}
+
+                {/* Agent Mode: each profession will get its own UI; only Students have one so far */}
+                {workspaceMode === 'agent' && user?.profession !== 'student' && (
+                    <div className="flex-1 flex flex-col bg-background">
+                        <div className="flex justify-center py-3.5">
+                            <WorkspaceModeToggle mode="agent" onChange={setWorkspaceMode} />
+                        </div>
+                    </div>
+                )}
+                {workspaceMode === 'agent' && user?.profession === 'student' && (
+                    <AgentDashboard
+                        user={user}
+                        chats={chats.filter(c => !c.isArchived)}
+                        onSubmitTask={handleAgentTask}
+                        onSwitchToChat={() => setWorkspaceMode('chat')}
+                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
+                        onOpenSettings={() => openSettings('profile')}
+                    />
+                )}
 
                 {/* Chat/Center Area */}
+                {workspaceMode === 'chat' && (
                 <div className={`flex-1 flex flex-col min-h-0 overflow-hidden transition-all duration-500 ease-in-out ${hasStarted ? 'pt-4' : 'items-center justify-center -mt-16'}`}>
 
                     {!hasStarted ? (
@@ -1679,12 +1735,13 @@ export default function Dashboard() {
                                     </div>
                                 </div>
                                 <div className="text-center mt-2">
-                                    <p className="text-[10px] text-muted-foreground/60 font-medium tracking-tight">IndusGPT can make mistakes. Check important info.</p>
+                                    <p className="text-[10px] text-muted-foreground/60 font-medium tracking-tight">IndusAI can make mistakes. Check important info.</p>
                                 </div>
                             </div>
                         </div>
                     )}
                 </div>
+                )}
             </main>
 {/* ─── Delete Chat Confirmation Modal ─── */}
             {isDeleteChatModalOpen && (

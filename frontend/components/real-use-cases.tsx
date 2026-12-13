@@ -93,7 +93,7 @@ export function RealUseCasesSection() {
             Solve Real Problems Faster
           </h2>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-            See how IndusGPT helps professionals save time and work smarter.
+            See how IndusAI helps professionals save time and work smarter.
           </p>
         </motion.div>
 

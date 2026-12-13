@@ -1,5 +1,9 @@
 const mongoose = require('mongoose');
-const MONGODB_URI = "mongodb+srv://arshuarshad1551_db_user:6JkuroTNPdlY1W4o@ac-bomn3q2.uiextx3.mongodb.net/indusgpt?retryWrites=true&w=majority";
+const MONGODB_URI = process.env.MONGODB_URI;
+if (!MONGODB_URI) {
+    console.error("MONGODB_URI is not set.");
+    process.exit(1);
+}
 
 async function test() {
     try {

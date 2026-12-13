@@ -22,7 +22,7 @@ export function CTASection() {
       <div className="relative z-10 max-w-3xl mx-auto px-6 text-center flex flex-col items-center">
         {/* Tag */}
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-border bg-accent text-xs text-muted-foreground mb-8">
-          ✦ Join 100K+ users already using IndusGPT
+          ✦ Join 100K+ users already using IndusAI
         </div>
 
         {/* Headline */}

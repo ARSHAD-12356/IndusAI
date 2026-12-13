@@ -14,10 +14,10 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
-  title: 'IndusGPT - Your Intelligent Assistant',
+  title: 'IndusAI - Your Intelligent Assistant',
   description: 'Chat with advanced AI for conversations, code generation, research, and document analysis. Fast, secure, and free to start.',
   generator: 'v0.app',
-  keywords: 'IndusGPT, AI chat, chatbot, artificial intelligence, code generation, AI assistant',
+  keywords: 'IndusAI, AI chat, chatbot, artificial intelligence, code generation, AI assistant',
   icons: {
     icon: [
       {

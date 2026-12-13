@@ -77,7 +77,7 @@ export default function LoginPage() {
                         </div>
                         <div>
                             <h2 className="text-3xl font-bold text-foreground tracking-tight">
-                                Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">GPT</span>
+                                Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">AI</span>
                             </h2>
                             <p className="text-muted-foreground text-sm mt-2 leading-relaxed">
                                 Your intelligent AI assistant.<br />Think faster. Build smarter.
@@ -99,7 +99,7 @@ export default function LoginPage() {
                         <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-blue-600/40">
                             <Zap size={16} className="text-white fill-white" />
                         </div>
-                        <span className="text-foreground font-bold text-xl">Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">GPT</span></span>
+                        <span className="text-foreground font-bold text-xl">Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">AI</span></span>
                     </div>
 
                     <div className="my-auto">

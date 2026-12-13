@@ -11,19 +11,19 @@ const FAQS = [
   },
   {
     question: 'Which AI models are used?',
-    answer: 'IndusGPT utilizes a multi-role architecture, seamlessly switching between industry-leading models like GPT-4o, Claude 3.5 Sonnet, and specialized open-source models depending on the complexity of your task to ensure the highest quality results.'
+    answer: 'IndusAI utilizes a multi-role architecture, seamlessly switching between industry-leading models like GPT-4o, Claude 3.5 Sonnet, and specialized open-source models depending on the complexity of your task to ensure the highest quality results.'
   },
   {
     question: 'Is my data safe and private?',
     answer: 'Absolutely. We employ enterprise-grade encryption for all data in transit and at rest. We do not use your personal workspace data to train our public models without explicit consent.'
   },
   {
-    question: 'Can I use IndusGPT for professional work?',
-    answer: 'Yes, IndusGPT is designed for real-world tasks including coding, data analysis, research, and industry-specific workflows.'
+    question: 'Can I use IndusAI for professional work?',
+    answer: 'Yes, IndusAI is designed for real-world tasks including coding, data analysis, research, and industry-specific workflows.'
   },
   {
-    question: 'Which industries does IndusGPT support?',
-    answer: 'IndusGPT supports multiple industries including software development, engineering, healthcare, data analytics, and content creation.'
+    question: 'Which industries does IndusAI support?',
+    answer: 'IndusAI supports multiple industries including software development, engineering, healthcare, data analytics, and content creation.'
   }
 ]
 

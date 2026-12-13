@@ -27,7 +27,7 @@ export function Footer() {
                 <Zap size={15} className="text-white fill-white" />
               </div>
               <span className="text-foreground font-bold text-xl tracking-tight">
-                Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">GPT</span>
+                Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">AI</span>
               </span>
             </Link>
 
@@ -77,7 +77,7 @@ export function Footer() {
         {/* Bottom bar */}
         <div className="border-t border-border pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-sm text-muted-foreground">
-            © {currentYear} IndusGPT. All rights reserved.
+            © {currentYear} IndusAI. All rights reserved.
           </p>
           <div className="flex items-center gap-6">
             {['Privacy Policy', 'Terms of Service', 'Cookie Policy'].map((link) => (

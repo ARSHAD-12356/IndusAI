@@ -3,12 +3,14 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Eye, EyeOff, Zap, ArrowLeft } from 'lucide-react'
+import { Eye, EyeOff, Zap, ArrowLeft, ChevronDown } from 'lucide-react'
+import { PROFESSIONS } from '@/lib/professions'
 
 export default function SignupPage() {
     const router = useRouter()
     const [name, setName] = useState('')
     const [email, setEmail] = useState('')
+    const [profession, setProfession] = useState('')
     const [password, setPassword] = useState('')
     const [showPassword, setShowPassword] = useState(false)
     const [isLoading, setIsLoading] = useState(false)
@@ -23,7 +25,7 @@ export default function SignupPage() {
             const response = await fetch('/api/auth/signup', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, email, password }),
+                body: JSON.stringify({ name, email, password, profession }),
             })
 
             const data = await response.json()
@@ -64,7 +66,7 @@ export default function SignupPage() {
             <div className="fixed bottom-0 right-1/4 w-[500px] h-[500px] bg-purple-500/6 rounded-full blur-3xl pointer-events-none" />
 
             {/* Card */}
-            <div className="relative w-full max-w-5xl rounded-3xl overflow-hidden border border-border shadow-2xl flex lg:h-[600px] md:h-[550px]">
+            <div className="relative w-full max-w-5xl rounded-3xl overflow-hidden border border-border shadow-2xl flex lg:min-h-[600px] md:min-h-[550px]">
 
                 {/* Left Panel */}
                 <div className="hidden md:flex flex-col items-center justify-center w-1/2 relative overflow-hidden bg-background">
@@ -78,7 +80,7 @@ export default function SignupPage() {
                         </div>
                         <div>
                             <h2 className="text-3xl font-bold text-foreground tracking-tight">
-                                Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">GPT</span>
+                                Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">AI</span>
                             </h2>
                             <p className="text-muted-foreground text-sm mt-2 leading-relaxed">
                                 Your intelligent AI assistant.<br />Think faster. Build smarter.
@@ -100,11 +102,11 @@ export default function SignupPage() {
                         <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-blue-600/40">
                             <Zap size={16} className="text-white fill-white" />
                         </div>
-                        <span className="text-foreground font-bold text-xl">Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">GPT</span></span>
+                        <span className="text-foreground font-bold text-xl">Indus<span className="bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">AI</span></span>
                     </div>
 
                     <div className="my-auto">
-                        <h1 className="text-3xl sm:text-4xl font-bold text-foreground leading-tight mb-2">Join IndusGPT.</h1>
+                        <h1 className="text-3xl sm:text-4xl font-bold text-foreground leading-tight mb-2">Join IndusAI.</h1>
                         <p className="text-muted-foreground text-sm mb-6">Start your free trial today.</p>
 
                         {error && (
@@ -130,6 +132,21 @@ export default function SignupPage() {
                                 required
                                 className="w-full px-5 py-3 rounded-xl bg-accent border border-border text-foreground placeholder-muted-foreground text-sm outline-none focus:border-blue-500/60 focus:bg-accent/80 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200"
                             />
+                            <div className="relative">
+                                <select
+                                    aria-label="Profession"
+                                    value={profession}
+                                    onChange={(e) => setProfession(e.target.value)}
+                                    required
+                                    className={`w-full appearance-none px-5 py-3 pr-12 rounded-xl bg-accent border border-border text-sm outline-none cursor-pointer focus:border-blue-500/60 focus:bg-accent/80 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200 ${profession ? 'text-foreground' : 'text-muted-foreground'}`}
+                                >
+                                    <option value="" disabled>What best describes you?</option>
+                                    {PROFESSIONS.map((p) => (
+                                        <option key={p.value} value={p.value} className="text-foreground bg-card">{p.label}</option>
+                                    ))}
+                                </select>
+                                <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                            </div>
                             <div className="relative">
                                 <input
                                     type={showPassword ? 'text' : 'password'}

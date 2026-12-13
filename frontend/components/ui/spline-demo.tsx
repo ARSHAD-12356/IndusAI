@@ -22,7 +22,7 @@ export function SplineSceneBasic() {
             Solve doubts. Write code. Analyze data — all in one place.
           </p>
           <p className="mt-4 text-neutral-300 max-w-lg">
-            IndusGPT helps you solve doubts, write code, and analyze data — all in one place. Learn faster, debug smarter, and generate insights instantly.
+            IndusAI helps you solve doubts, write code, and analyze data — all in one place. Learn faster, debug smarter, and generate insights instantly.
           </p>
         </div>
 

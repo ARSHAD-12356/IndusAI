@@ -7,7 +7,7 @@ const TESTIMONIALS = [
   {
     name: 'Sarah Jenkins',
     role: 'Software Engineer',
-    content: 'IndusGPT completely changed how I debug. It’s like having a senior engineer sitting next to me 24/7.',
+    content: 'IndusAI completely changed how I debug. It’s like having a senior engineer sitting next to me 24/7.',
     avatar: 'SJ'
   },
   {
