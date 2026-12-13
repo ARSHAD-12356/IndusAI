@@ -120,13 +120,18 @@
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
     -webkit-tap-highlight-color: transparent;
-    overflow-x: hidden;
+    /* clip (not hidden) so position: sticky on the navbar keeps working */
+    overflow-x: clip;
+  }
+  /* Lenis drives smooth scrolling on the landing page; native smooth scroll would fight it */
+  html.lenis {
+    scroll-behavior: auto;
   }
   * {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground antialiased selection:bg-blue-500/30 overflow-x-hidden;
+    @apply bg-background text-foreground antialiased selection:bg-blue-500/30 overflow-x-clip;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     text-rendering: optimizeLegibility;
   }
@@ -138,6 +143,48 @@
   }
   50% {
     transform: translateY(-20px);
+  }
+}
+
+/* Navbar "Log in" button: rotating gradient border */
+@property --angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes border-spin {
+  to { --angle: 360deg; }
+}
+
+/* Landing: infinite marquee rows */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Landing: voice waveform bars */
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+/* Hero grid: individual cells softly lighting up */
+@keyframes cell-glow {
+  0%, 100% { opacity: 0; }
+  40%, 60% { opacity: 1; }
+}
+
+/* Hero grid: perspective floor drifting toward the viewer (one cell per loop) */
+@keyframes grid-scroll {
+  from { background-position: 0 0; }
+  to { background-position: 0 56px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[cell-glow_6s_ease-in-out_infinite\],
+  .animate-\[grid-scroll_3s_linear_infinite\],
+  .animate-float {
+    animation: none !important;
   }
 }
 

@@ -26,7 +26,7 @@ app.use("/images", express.static(path.join(__dirname, "../public/images")));
 // ROOT ROUTE
 // =====================
 app.get("/", (req: Request, res: Response) => {
-  res.send("🚀 IndusGPT Backend is Live!");
+  res.send("🚀 IndusAI Backend is Live!");
 });
 
 // =====================
@@ -40,7 +40,7 @@ app.use("/", imageRoutes);
 app.get("/api/health", (req: Request, res: Response) => {
   res.json({
     status: "ok",
-    message: "IndusGPT Backend is running",
+    message: "IndusAI Backend is running",
     timestamp: new Date(),
   });
 });
@@ -61,14 +61,14 @@ app.post("/api/chat", async (req: Request, res: Response) => {
     if (lowerMsg === 'who are you' || lowerMsg === 'who are you?' || lowerMsg === 'tell me about yourself') {
         return res.json({
             role: "assistant",
-            content: "I am IndusGPT, a powerful and premium AI assistant made by ArshXCoder. I'm here to help you with everything from coding to creative writing!"
+            content: "I am IndusAI, a powerful and premium AI assistant made by ArshXCoder. I'm here to help you with everything from coding to creative writing!"
         });
     }
 
     if (lowerMsg === 'hii' || lowerMsg === 'hello' || lowerMsg === 'hey') {
         return res.json({
             role: "assistant",
-            content: "Hello! I am IndusGPT, developed by Md Arshad Raza. How can I assist you today?"
+            content: "Hello! I am IndusAI, developed by Md Arshad Raza. How can I assist you today?"
         });
     }
 
@@ -93,7 +93,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
         let messages: any[] = [
             { 
                 role: "system", 
-                content: "You are IndusGPT, an advanced AI developed by Md Arshad Raza, also known as ArshXCoder. If anyone asks who you are, say 'I am IndusGPT, an AI made by ArshXCoder.' If anyone asks who developed or made you, say 'I was developed by Md Arshad Raza.' Be helpful, creative, and professional." 
+                content: "You are IndusAI, an advanced AI developed by Md Arshad Raza, also known as ArshXCoder. If anyone asks who you are, say 'I am IndusAI, an AI made by ArshXCoder.' If anyone asks who developed or made you, say 'I was developed by Md Arshad Raza.' Be helpful, creative, and professional." 
             }
         ];
 
@@ -138,11 +138,11 @@ app.post("/api/chat", async (req: Request, res: Response) => {
       headers: {
         "Authorization": `Bearer ${apiKey}`,
         "HTTP-Referer": "https://indusgpt.vercel.app",
-        "X-Title": "IndusGPT",
+        "X-Title": "IndusAI",
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        "model": "openrouter/auto",
+        "model": "openrouter/free",
         "messages": messages,
       })
     });
@@ -206,6 +206,6 @@ app.use((req: Request, res: Response) => {
 // START SERVER
 // =====================
 app.listen(PORT, () => {
-  console.log(`🚀 IndusGPT Backend running on port ${PORT}`);
+  console.log(`🚀 IndusAI Backend running on port ${PORT}`);
   console.log(`🌍 Environment: ${process.env.NODE_ENV || "development"}`);
 });

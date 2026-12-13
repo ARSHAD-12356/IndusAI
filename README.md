@@ -1,4 +1,4 @@
-# IndusGPT - Full Stack Project
+# IndusAI - Full Stack Project
 
 This is a modern, full-stack AI Chat application built with Next.js (frontend) and Express.js (backend).
 
@@ -94,7 +94,7 @@ npm run lint     # Run ESLint
 ### Frontend (.env.local)
 ```
 NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_APP_NAME=IndusGPT
+NEXT_PUBLIC_APP_NAME=IndusAI
 ```
 
 ### Backend (.env)

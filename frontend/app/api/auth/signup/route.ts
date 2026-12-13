@@ -2,15 +2,20 @@ import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongodb';
 import User from '@/lib/models/User';
 import bcrypt from 'bcryptjs';
+import { PROFESSION_VALUES } from '@/lib/professions';
 
 export async function POST(req: Request) {
     try {
         await dbConnect();
         
-        const { name, email, password } = await req.json();
+        const { name, email, password, profession } = await req.json();
 
-        if (!name || !email || !password) {
+        if (!name || !email || !password || !profession) {
             return NextResponse.json({ error: 'Please fill in all fields' }, { status: 400 });
+        }
+
+        if (!PROFESSION_VALUES.includes(profession)) {
+            return NextResponse.json({ error: 'Please select a valid profession' }, { status: 400 });
         }
 
         // Check if user exists
@@ -26,14 +31,16 @@ export async function POST(req: Request) {
         const user = await User.create({
             name,
             email,
-            password: hashedPassword
+            password: hashedPassword,
+            profession
         });
 
-        return NextResponse.json({ 
+        return NextResponse.json({
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email
+                email: user.email,
+                profession: user.profession
             }
         }, { status: 201 });
     } catch (error: any) {

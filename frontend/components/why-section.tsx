@@ -26,7 +26,7 @@ const COMPARISON = [
   },
 ]
 
-export function WhyIndusGPTSection() {
+export function WhyIndusAISection() {
   return (
     <section id="why" className="relative py-20 md:py-28 bg-white dark:bg-slate-900 overflow-hidden">
       {/* Background glows */}
@@ -45,7 +45,7 @@ export function WhyIndusGPTSection() {
           <h2 className="text-4xl sm:text-5xl font-bold text-foreground mb-4 tracking-tight">
             Why{' '}
             <span className="bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
-              IndusGPT?
+              IndusAI?
             </span>
           </h2>
           <p className="text-muted-foreground text-lg">
@@ -65,10 +65,10 @@ export function WhyIndusGPTSection() {
           <div className="hidden md:grid grid-cols-3 bg-accent border-b border-border">
             <div className="px-8 py-6 text-base font-semibold text-muted-foreground">Others</div>
             <div className="px-8 py-6 text-base font-semibold text-foreground flex items-center gap-2 border-x border-border bg-blue-500/5">
-              <Zap size={18} className="text-blue-500" /> IndusGPT
+              <Zap size={18} className="text-blue-500" /> IndusAI
             </div>
             <div className="px-8 py-6 text-base font-semibold text-foreground flex items-center gap-2">
-              <Zap size={18} className="text-purple-500" /> IndusGPT Pro
+              <Zap size={18} className="text-purple-500" /> IndusAI Pro
             </div>
           </div>
 
@@ -90,14 +90,14 @@ export function WhyIndusGPTSection() {
                 {row.others}
               </div>
 
-              {/* IndusGPT */}
+              {/* IndusAI */}
               <div className="px-6 py-4 md:px-8 md:py-6 flex items-start gap-3 text-sm md:text-base text-foreground border-y md:border-y-0 md:border-x border-border bg-blue-500/5">
                 <div className="md:hidden font-medium text-blue-500 min-w-[60px]">Free:</div>
                 <Check size={18} className="text-blue-500 mt-0.5 shrink-0" />
                 {row.indus}
               </div>
 
-              {/* IndusGPT Pro */}
+              {/* IndusAI Pro */}
               <div className="px-6 py-4 md:px-8 md:py-6 flex items-start gap-3 text-sm md:text-base text-foreground">
                 <div className="md:hidden font-medium text-purple-500 min-w-[60px]">Pro:</div>
                 <Check size={18} className="text-purple-500 mt-0.5 shrink-0" />

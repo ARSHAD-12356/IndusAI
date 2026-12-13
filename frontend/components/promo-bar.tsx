@@ -13,7 +13,7 @@ export function PromoBar() {
 
   const scrollToPricing = (e: React.MouseEvent) => {
     e.preventDefault()
-    const pricingSection = document.getElementById('pricing')
+    const pricingSection = document.getElementById('get-started')
     if (pricingSection) {
       pricingSection.scrollIntoView({ behavior: 'smooth' })
     }
@@ -34,7 +34,7 @@ export function PromoBar() {
             {/* Center Content */}
             <div className="flex items-center gap-2 sm:gap-3 text-white text-[11px] sm:text-xs md:text-sm font-medium w-full sm:w-auto justify-center pr-8 sm:pr-0">
               <span className="truncate">
-                🚀 Upgrade to IndusGPT Pro — Unlock unlimited AI power
+                🚀 Upgrade to IndusAI Pro — Unlock unlimited AI power
               </span>
               <button 
                 onClick={scrollToPricing}

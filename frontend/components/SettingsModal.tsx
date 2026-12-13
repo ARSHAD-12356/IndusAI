@@ -128,7 +128,7 @@ export function SettingsModal({ isOpen, onClose, activeTab, setActiveTab, user, 
                             <div className="max-w-2xl mx-auto space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
                                 <div className="text-center space-y-2 text-white">
                                     <h3 className="text-2xl font-bold">Choose your plan</h3>
-                                    <p className="text-gray-400">Unlock the full potential of IndusGPT</p>
+                                    <p className="text-gray-400">Unlock the full potential of IndusAI</p>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="border border-white/10 rounded-2xl p-6 bg-white/5 text-left">
@@ -149,7 +149,7 @@ export function SettingsModal({ isOpen, onClose, activeTab, setActiveTab, user, 
                             <div className="max-w-2xl space-y-8 animate-in fade-in slide-in-from-right-4 duration-500 text-left">
                                 <div>
                                     <h3 className="text-2xl font-bold text-white mb-2">Personalization</h3>
-                                    <p className="text-gray-400 text-sm">Customize how IndusGPT interacts with you.</p>
+                                    <p className="text-gray-400 text-sm">Customize how IndusAI interacts with you.</p>
                                 </div>
                                 
                                 <div className="space-y-6">
@@ -158,7 +158,7 @@ export function SettingsModal({ isOpen, onClose, activeTab, setActiveTab, user, 
                                         <textarea 
                                             value={instructions}
                                             onChange={(e) => setInstructions(e.target.value)}
-                                            placeholder="How would you like IndusGPT to respond?"
+                                            placeholder="How would you like IndusAI to respond?"
                                             className="w-full h-40 bg-black/50 border border-white/10 rounded-xl p-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-white/20 resize-none"
                                         />
                                     </div>
