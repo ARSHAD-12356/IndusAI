@@ -25,6 +25,10 @@ const UserSchema = new mongoose.Schema({
         enum: [...PROFESSION_VALUES, ''],
         default: '', // empty for accounts created before professions existed
     },
+    specialization: {
+        type: String, // e.g. "software" for engineers; see SPECIALIZATIONS
+        default: '',
+    },
     phone: {
         type: String,
         default: '',
@@ -44,7 +48,7 @@ const UserSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // In dev, hot reload can keep an older cached model that lacks new fields; rebuild it if so.
-if (mongoose.models.User && !mongoose.models.User.schema.path('profession')) {
+if (mongoose.models.User && (!mongoose.models.User.schema.path('profession') || !mongoose.models.User.schema.path('specialization'))) {
     mongoose.deleteModel('User');
 }
 

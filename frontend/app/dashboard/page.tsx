@@ -5,19 +5,27 @@ import { useRouter } from 'next/navigation'
 import {
     Plus, Search, Image as ImageIcon, LayoutGrid, Brain, Code,
     ChevronDown, User, Settings, LogOut,
-    Mic, Send, Globe, Sparkles, PencilLine,
+    Sparkles, PencilLine,
     Trash2, Edit2, Check, X, MoreHorizontal, Share, Users, Pin, PinOff, Archive,
-    PanelLeftClose, PanelLeft, MessageSquare, Paperclip, Lightbulb, Telescope, ChevronRight, Menu,
+    PanelLeftClose, PanelLeft, MessageSquare, Lightbulb, Telescope, Menu,
     Copy, RotateCcw, ThumbsUp, ThumbsDown, Share2, Volume2, Square, PlusSquare
 } from 'lucide-react'
 import { SettingsModal } from '../../components/SettingsModal'
 import { LoginSignupModal } from '../../components/LoginSignupModal'
 import { ModeToggle } from '@/components/mode-toggle'
 import { AgentDashboard } from '@/components/agent/AgentDashboard'
+import { DoctorDashboard } from '@/components/agent/DoctorDashboard'
+import { EngineerDashboard } from '@/components/agent/EngineerDashboard'
+import { TeacherDashboard } from '@/components/agent/TeacherDashboard'
+import { ITServicesDashboard } from '@/components/agent/ITServicesDashboard'
+import { SPECIALIZATIONS } from '@/lib/professions'
+import { Logo } from '@/components/brand/Logo'
 import { WorkspaceModeToggle } from '@/components/agent/WorkspaceModeToggle'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { CodeBlock } from '@/components/chat/code-block'
+import { ChatBackdrop, ChatComposer, AssistantAvatar, ThinkingRow } from '@/components/chat/ChatChrome'
+import { motion, LayoutGroup } from 'framer-motion'
 // const GEMINI_API_KEY = process.env.NEXT_PUBLIC_GEMINI_API_KEY || ""
 
 export default function Dashboard() {
@@ -446,10 +454,10 @@ export default function Dashboard() {
 
         // ─── FRONTEND IDENTITY OVERRIDE with Simulated Delay ───
         if (lowerMsg === 'who are you' || lowerMsg === 'who are you?' || lowerMsg === 'tell me about yourself') {
-            responseText = "I am IndusAI, a powerful and premium AI assistant made by ArshXCoder. I'm here to help you with everything from coding to creative writing!"
-        } else if (lowerMsg === 'hii' || lowerMsg === 'hello' || lowerMsg === 'hey') {
-            responseText = "Hello! I am IndusAI, developed by Md Arshad Raza. How can I assist you today?"
-        } else if (lowerMsg.includes('who made you') || lowerMsg.includes('who developed you') || lowerMsg.includes('kisne banaya') || lowerMsg.includes('creator')) {
+            responseText = "I am IndusAI, a premium AI assistant built to help you with everything from coding and research to creative writing. How can I help you today?"
+        } else if (/^(hi+|hel+o+|hey+|hii+ya|hola|namaste|namaskar|salam|assalamu? ?alaikum|good (morning|afternoon|evening)|yo|sup)[\s!.?]*$/i.test(lowerMsg)) {
+            responseText = "Hello! 👋 How can I help you today?"
+        } else if (/(who made you|who developed you|who created you|who built you|who is your (developer|creator|owner)|your developer|kisne banaya|kisne develop|tumhe kisne|aapko kisne|creator)/i.test(lowerMsg)) {
             responseText = "I was proudly developed by Md Arshad Raza, also known as ArshXCoder. He is a passionate developer who built me to be your ultimate AI companion."
         } else if (lowerMsg.includes('what is indusai') || lowerMsg.includes('indusai kya hai') || lowerMsg.includes('what is indusgpt')) {
             responseText = "IndusAI is a next-generation AI platform designed for speed, accuracy, and versatility. It combines advanced language models with image generation and deep research capabilities to supercharge your productivity."
@@ -749,6 +757,28 @@ export default function Dashboard() {
         setEditingChatId(null)
     }
 
+    // Chat Mode composer is shared by the centred start screen and the bottom dock
+    const chatFirstName = (user?.name || '').trim().split(/\s+/).filter((w: string) => !/^(md|mohd|mr|mrs|ms|dr)\.?$/i.test(w))[0] || 'there'
+    const composerProps = {
+        value: message,
+        onChange: setMessage,
+        onKeyDown: handleKeyDown,
+        onPaste: handlePaste,
+        onSend: handleSendMessage,
+        images: pastedImages,
+        onRemoveImage: (idx: number) => setPastedImages(prev => prev.filter((_, i) => i !== idx)),
+        mode: activeMode,
+        onModeChange: setActiveMode,
+        menuOpen: isPlusMenuOpen,
+        onMenuOpenChange: setIsPlusMenuOpen,
+        onAttach: () => fileInputRef.current?.click(),
+        onCreateImage: () => setMessage('Create an image of '),
+    }
+
+    // Professions (or business types) that already have their own Agent Mode dashboard
+    const isITServicesBusiness = user?.profession === 'business' && user?.specialization === 'service:it-services'
+    const hasAgentDashboard = ['student', 'doctor', 'engineer', 'teacher'].includes(user?.profession) || isITServicesBusiness
+
     return (
         <div className="flex h-screen bg-background text-foreground overflow-hidden font-sans">
 
@@ -771,7 +801,7 @@ export default function Dashboard() {
 
             {/* ─── Sidebar ─── */}
             <aside className={`
-                ${workspaceMode === 'agent' ? 'hidden' : 'flex'} flex-col bg-sidebar border-r border-border transition-all duration-300 shrink-0
+                ${workspaceMode === 'agent' ? 'hidden' : 'flex'} flex-col bg-[#f0f4f9] dark:bg-[#1e1f20] transition-all duration-300 shrink-0
                 fixed lg:relative z-[70] h-full
                 ${isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
                 ${isSidebarOpen ? 'w-[260px]' : 'w-[68px] items-center'}
@@ -1195,11 +1225,12 @@ export default function Dashboard() {
             </aside>
 
             {/* ─── Main Content ─── */}
-            <main className="flex-1 flex flex-col relative bg-background min-w-0 overflow-hidden">
+            <main className={`flex-1 flex flex-col relative min-w-0 overflow-hidden ${workspaceMode === 'chat' ? 'bg-white dark:bg-[#131314]' : 'bg-background'}`}>
+                {workspaceMode === 'chat' && <ChatBackdrop started={hasStarted} />}
 
                 {/* Top Toolbar */}
                 {workspaceMode === 'chat' && (
-                <header className="relative flex items-center justify-between px-4 lg:px-6 py-3.5 z-10 border-b border-border lg:border-none">
+                <header className="relative z-10 flex items-center justify-between px-4 py-3.5 lg:px-6">
                     {/* Agent / Chat mode switch */}
                     <WorkspaceModeToggle
                         mode={workspaceMode}
@@ -1215,7 +1246,7 @@ export default function Dashboard() {
                             <Menu size={20} />
                         </button>
                         <div className="flex items-center gap-2 group cursor-pointer hover:bg-accent px-2.5 py-1.5 rounded-lg transition-colors">
-                            <span className="text-lg font-bold text-foreground tracking-tight">IndusAI</span>
+                            <Logo size={30} className="[&>span:last-child]:text-lg max-sm:[&>span:last-child]:hidden" />
                             <ChevronDown size={14} className="text-muted-foreground group-hover:text-foreground transition-colors hidden sm:block" />
                         </div>
                     </div>
@@ -1281,8 +1312,8 @@ export default function Dashboard() {
                 </header>
                 )}
 
-                {/* Agent Mode: each profession will get its own UI; only Students have one so far */}
-                {workspaceMode === 'agent' && user?.profession !== 'student' && (
+                {/* Agent Mode: each profession gets its own UI; Student, Doctor, Engineer, Teacher and IT-services Business so far */}
+                {workspaceMode === 'agent' && !hasAgentDashboard && (
                     <div className="flex-1 flex flex-col bg-background">
                         <div className="flex justify-center py-3.5">
                             <WorkspaceModeToggle mode="agent" onChange={setWorkspaceMode} />
@@ -1300,168 +1331,118 @@ export default function Dashboard() {
                     />
                 )}
 
-                {/* Chat/Center Area */}
+                {workspaceMode === 'agent' && user?.profession === 'doctor' && (
+                    <DoctorDashboard
+                        user={user}
+                        chats={chats.filter(c => !c.isArchived)}
+                        onSubmitTask={handleAgentTask}
+                        onSwitchToChat={() => setWorkspaceMode('chat')}
+                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
+                        onOpenSettings={() => openSettings('profile')}
+                        onLogout={() => { localStorage.removeItem('currentUser'); router.push('/') }}
+                    />
+                )}
+
+                {workspaceMode === 'agent' && user?.profession === 'engineer' && (
+                    <EngineerDashboard
+                        user={user}
+                        roleLabel={SPECIALIZATIONS.engineer.find(s => s.value === user?.specialization && s.value !== 'other')?.label || 'Engineer'}
+                        chats={chats.filter(c => !c.isArchived)}
+                        onSubmitTask={handleAgentTask}
+                        onSwitchToChat={() => setWorkspaceMode('chat')}
+                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
+                        onOpenSettings={() => openSettings('profile')}
+                        onLogout={() => { localStorage.removeItem('currentUser'); router.push('/') }}
+                    />
+                )}
+
+                {workspaceMode === 'agent' && user?.profession === 'teacher' && (
+                    <TeacherDashboard
+                        user={user}
+                        chats={chats.filter(c => !c.isArchived)}
+                        onSubmitTask={handleAgentTask}
+                        onSwitchToChat={() => setWorkspaceMode('chat')}
+                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
+                        onOpenSettings={() => openSettings('profile')}
+                        onLogout={() => { localStorage.removeItem('currentUser'); router.push('/') }}
+                    />
+                )}
+
+                {workspaceMode === 'agent' && isITServicesBusiness && (
+                    <ITServicesDashboard
+                        user={user}
+                        businessLabel="IT & Software Services"
+                        chats={chats.filter(c => !c.isArchived)}
+                        onSubmitTask={handleAgentTask}
+                        onSwitchToChat={() => setWorkspaceMode('chat')}
+                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
+                        onOpenSettings={() => openSettings('profile')}
+                        onLogout={() => { localStorage.removeItem('currentUser'); router.push('/') }}
+                    />
+                )}
+
+                {/* Chat/Center Area: Gemini-style. The composer starts centred and glides to the bottom after the first message. */}
                 {workspaceMode === 'chat' && (
-                <div className={`flex-1 flex flex-col min-h-0 overflow-hidden transition-all duration-500 ease-in-out ${hasStarted ? 'pt-4' : 'items-center justify-center -mt-16'}`}>
-
+                <LayoutGroup>
+                <div className="relative z-[1] flex min-h-0 flex-1 flex-col">
                     {!hasStarted ? (
-                        <>
-                            <h2 className="text-4xl font-bold text-foreground mb-10 tracking-tight animate-slide-up">What can I help with?</h2>
-                            <div className="w-full max-w-2xl px-4 relative">
-                                {/* Input Container */}
-                                <div className="relative group">
-                                    <div className="absolute -inset-0.5 bg-gradient-to-r from-blue-500 to-purple-500 rounded-3xl blur opacity-20 group-focus-within:opacity-40 transition-opacity" />
-                                    <div className="relative flex flex-col bg-card border border-border rounded-2xl shadow-2xl min-h-[120px] transition-all">
-                                        {pastedImages.length > 0 && (
-                                            <div className="flex flex-wrap gap-2 ml-4 mt-4 shrink-0">
-                                                {pastedImages.map((img, idx) => (
-                                                    <div key={idx} className="relative group/image overflow-visible" style={{ width: '56px', height: '56px' }}>
-                                                        <img 
-                                                            src={img} 
-                                                            alt={`Pasted ${idx}`} 
-                                                            className="w-full h-full object-cover rounded-xl border border-border shadow-sm" 
-                                                        />
-                                                        <button 
-                                                            onClick={() => setPastedImages(prev => prev.filter((_, i) => i !== idx))}
-                                                            className="absolute w-5 h-5 bg-white border border-border rounded-full flex items-center justify-center text-black shadow-lg hover:bg-gray-100 transition-all z-30"
-                                                            style={{ top: '-8px', right: '-8px' }}
-                                                        >
-                                                            <X size={10} />
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                        {activeMode !== 'normal' && (
-                                            <div className="flex items-center gap-2 ml-4 mt-4 animate-fade-in">
-                                                <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm ${activeMode === 'thinking' ? 'bg-blue-500/10 border-blue-500/20 text-blue-500' : 'bg-purple-500/10 border-purple-500/20 text-purple-500'}`}>
-                                                    {activeMode === 'thinking' ? <Brain size={14} /> : <Telescope size={14} />}
-                                                    <span>{activeMode} mode</span>
-                                                    <button onClick={() => setActiveMode('normal')} className="ml-1 hover:opacity-70">
-                                                        <X size={12} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-                                        <textarea
-                                            placeholder="Ask anything..."
-                                            value={message}
-                                            onChange={(e) => setMessage(e.target.value)}
-                                            onKeyDown={handleKeyDown}
-                                            onPaste={handlePaste}
-                                            className="w-full bg-transparent p-5 pb-16 outline-none text-foreground placeholder-muted-foreground resize-none h-auto max-h-[400px]"
-                                            rows={1}
-                                        />
-
-                                        <div className="absolute bottom-4 left-5 flex items-center gap-1.5">
-                                            <div className="relative">
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation()
-                                                        setIsPlusMenuOpen(!isPlusMenuOpen)
-                                                    }}
-                                                    className={`p-2 rounded-lg hover:bg-accent transition-colors ${isPlusMenuOpen ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                                                >
-                                                    <Plus size={18} />
-                                                </button>
-
-                                                {isPlusMenuOpen && (
-                                                    <div
-                                                        className="absolute bottom-full left-0 mb-2 w-64 bg-card border border-border rounded-2xl shadow-2xl py-2 z-50 animate-slide-up origin-bottom-left"
-                                                        onClick={(e) => e.stopPropagation()}
-                                                    >
-                                                        <button 
-                                                            onClick={() => fileInputRef.current?.click()}
-                                                            className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                                                        >
-                                                            <Paperclip size={16} />
-                                                            <span>Add photos & files</span>
-                                                        </button>
-                                                        <button 
-                                                            onClick={() => { setMessage('Create an image of '); setIsPlusMenuOpen(false); }}
-                                                            className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                                                        >
-                                                            <ImageIcon size={16} />
-                                                            <span>Create image</span>
-                                                        </button>
-                                                        <button 
-                                                            onClick={() => { setActiveMode('thinking'); setIsPlusMenuOpen(false); }}
-                                                            className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                                                        >
-                                                            <Lightbulb size={16} />
-                                                            <span>Thinking</span>
-                                                        </button>
-                                                        <button 
-                                                            onClick={() => { setActiveMode('research'); setIsPlusMenuOpen(false); }}
-                                                            className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                                                        >
-                                                            <Telescope size={16} />
-                                                            <span>Deep research</span>
-                                                        </button>
-                                                        <div className="h-[1px] bg-border my-1 mx-3" />
-                                                        <button className="flex items-center justify-between w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors group">
-                                                            <div className="flex items-center gap-3">
-                                                                <MoreHorizontal size={16} />
-                                                                <span>More</span>
-                                                            </div>
-                                                            <ChevronRight size={14} className="text-muted-foreground group-hover:text-foreground" />
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-all text-xs font-medium">
-                                                <Globe size={14} />
-                                                <span>Search</span>
-                                            </button>
-                                            <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-all text-xs font-medium">
-                                                <Brain size={14} />
-                                                <span>Reason</span>
-                                            </button>
-                                        </div>
-
-                                        <div className="absolute bottom-4 right-4 flex items-center gap-2">
-                                            <button className="p-2 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground transition-colors">
-                                                <Mic size={18} />
-                                            </button>
-                                            <button
-                                                onClick={handleSendMessage}
-                                                disabled={!message.trim() && pastedImages.length === 0}
-                                                className={`p-2 rounded-xl transition-all ${message.trim() || pastedImages.length > 0 ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:scale-105 active:scale-95' : 'bg-accent text-muted-foreground cursor-not-allowed'}`}
-                                            >
-                                                <Send size={18} />
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
+                        <div className="flex flex-1 flex-col items-center justify-center px-4 pb-[12vh]">
+                            <motion.p
+                                initial={{ opacity: 0, y: 14 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.7, delay: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                                className="mb-2 bg-gradient-to-r from-[#4285f4] via-[#9b72cb] to-[#d96570] bg-clip-text text-lg font-medium text-transparent sm:text-xl"
+                            >
+                                Hi {chatFirstName}
+                            </motion.p>
+                            <motion.h2
+                                initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
+                                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                                transition={{ duration: 0.8, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                                className="mb-9 text-center text-[32px] font-normal tracking-tight text-foreground sm:text-[44px]"
+                            >
+                                Where should we start?
+                            </motion.h2>
+                            <div className="w-full max-w-[820px]">
+                                <ChatComposer {...composerProps} size="hero" />
                             </div>
-
-                            {/* Suggestions */}
-                            <div className="flex flex-wrap justify-center gap-2.5 mt-8 max-w-2xl px-4 animate-fade-in delay-200">
+                            <motion.div
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.6, delay: 0.8 }}
+                                className="mt-5 flex flex-wrap justify-center gap-2"
+                            >
                                 {[
-                                    { icon: <ImageIcon size={14} />, label: "Create image" },
-                                    { icon: <PencilLine size={14} />, label: "Write or edit" },
-                                    { icon: <Globe size={14} />, label: "Look something up" },
-                                ].map((pill) => (
-                                    <button key={pill.label} className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent/50 border border-border hover:border-foreground/20 hover:bg-accent text-xs text-muted-foreground hover:text-foreground transition-all">
+                                    { label: 'Create image', icon: <ImageIcon size={15} />, on: false, run: () => setMessage('Create an image of ') },
+                                    { label: 'Thinking', icon: <Lightbulb size={15} />, on: activeMode === 'thinking', run: () => setActiveMode(activeMode === 'thinking' ? 'normal' : 'thinking') },
+                                    { label: 'Deep research', icon: <Telescope size={15} />, on: activeMode === 'research', run: () => setActiveMode(activeMode === 'research' ? 'normal' : 'research') },
+                                    { label: 'Write or edit', icon: <PencilLine size={15} />, on: false, run: () => setMessage('Help me write ') },
+                                ].map(pill => (
+                                    <button
+                                        key={pill.label}
+                                        onClick={pill.run}
+                                        className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors ${pill.on ? 'bg-[#d3e3fd] text-[#0b57d0] dark:bg-[#1f3760] dark:text-[#a8c7fa]' : 'text-foreground/80 hover:bg-black/5 dark:hover:bg-white/10'}`}
+                                    >
                                         {pill.icon}
-                                        <span>{pill.label}</span>
+                                        {pill.label}
                                     </button>
                                 ))}
-                            </div>
-                        </>
+                            </motion.div>
+                        </div>
                     ) : (
-                        <div className="flex-1 flex flex-col w-full max-w-3xl mx-auto pb-32 min-h-0 overflow-hidden">
+                        <>
                             {/* Messages List */}
-                            <div className="flex-1 overflow-y-auto px-4 space-y-6 scroll-smooth pt-4">
+                            <div className="min-h-0 flex-1 overflow-y-auto scroll-smooth [mask-image:linear-gradient(to_bottom,transparent,#000_24px)]">
+                                <div className="mx-auto w-full max-w-3xl space-y-8 px-4 pb-6 pt-6">
                                 {messages.map((msg, idx) => (
                                     <div
                                         key={idx}
                                         ref={(el) => { messageRefs.current[idx] = el }}
-                                        className={`group flex ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'} items-start gap-3 animate-slide-up transition-all duration-500 mb-6`}
+                                        className={`group flex ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'} items-start gap-4 animate-slide-up`}
                                     >
-                                            <div className={`flex ${msg.role === 'user' ? 'flex-row-reverse items-end' : 'flex-col'} gap-2`}>
-                                                <div className={`w-fit max-w-[85%] ${msg.role === 'user' ? 'bg-secondary/80 text-foreground rounded-2xl rounded-tr-none' : 'bg-accent border border-border text-foreground rounded-2xl rounded-tl-none'} px-4 py-3 shadow-sm relative`}>
+                                            {msg.role === 'assistant' && <AssistantAvatar />}
+                                            <div className={`flex min-w-0 ${msg.role === 'user' ? 'flex-row-reverse items-end' : 'flex-1 flex-col'} gap-2`}>
+                                                <div className={`relative text-foreground ${msg.role === 'user' ? 'w-fit max-w-[80%] rounded-[22px] rounded-tr-md bg-[#e9eef6] px-5 py-3 dark:bg-[#333537]' : 'w-full py-1'}`}>
                                                 {msg.images && msg.images.length > 0 && (
                                                     <div className="mb-3 flex flex-wrap gap-2 max-w-xl">
                                                         {msg.images.map((img, i) => (
@@ -1486,7 +1467,7 @@ export default function Dashboard() {
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <div className="text-sm leading-relaxed prose prose-invert max-w-none prose-p:my-0 prose-pre:bg-black/20">
+                                                    <div className="prose max-w-none text-[15.5px] leading-7 text-foreground dark:prose-invert prose-p:my-0 prose-pre:bg-black/20">
                                                         <ReactMarkdown
                                                             remarkPlugins={[remarkGfm]}
                                                             components={{
@@ -1504,7 +1485,7 @@ export default function Dashboard() {
                                                                         </code>
                                                                     );
                                                                 },
-                                                                p: ({ children }) => <p className="mb-0 last:mb-0">{children}</p>,
+                                                                p: ({ children }) => <p className="mb-3 last:mb-0">{children}</p>,
                                                                 ul: ({ children }) => <ul className="list-disc pl-4 my-2">{children}</ul>,
                                                                 ol: ({ children }) => <ol className="list-decimal pl-4 my-2">{children}</ol>,
                                                                 blockquote: ({ children }) => <blockquote className="border-l-4 border-border pl-4 italic my-4">{children}</blockquote>,
@@ -1518,7 +1499,7 @@ export default function Dashboard() {
 
                                             {/* Action Icons BELOW the bubble for Assistant - PERMANENT */}
                                             {msg.role === 'assistant' && !editingMsgIdx && (
-                                                <div className="flex items-center gap-1 mt-2 ml-1 transition-opacity">
+                                                <div className="-ml-1.5 mt-1 flex items-center gap-0.5">
                                                     <div className="relative group/tooltip">
                                                         <button 
                                                             onClick={() => handleReadAloud(msg.content, idx)} 
@@ -1533,17 +1514,17 @@ export default function Dashboard() {
                                                     
                                                     <div className="h-4 w-[1px] bg-border mx-1" />
 
-                                                    <button onClick={() => handleCopy(msg.content)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="Copy">
-                                                        <Copy size={14} />
+                                                    <button onClick={() => handleCopy(msg.content)} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors" title="Copy">
+                                                        <Copy size={16} />
                                                     </button>
-                                                    <button className="p-1.5 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="Good response">
-                                                        <ThumbsUp size={14} />
+                                                    <button className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors" title="Good response">
+                                                        <ThumbsUp size={16} />
                                                     </button>
-                                                    <button className="p-1.5 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="Bad response">
-                                                        <ThumbsDown size={14} />
+                                                    <button className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors" title="Bad response">
+                                                        <ThumbsDown size={16} />
                                                     </button>
-                                                    <button onClick={() => handleRegenerate(idx)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="Regenerate">
-                                                        <RotateCcw size={14} />
+                                                    <button onClick={() => handleRegenerate(idx)} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors" title="Regenerate">
+                                                        <RotateCcw size={16} />
                                                     </button>
                                                     
                                                     <div className="relative">
@@ -1604,143 +1585,22 @@ export default function Dashboard() {
                                         </div>
                                     </div>
                                 ))}
-                                {isTyping && (
-                                    <div className="flex justify-start items-center gap-3 animate-slide-up mb-6">
-                                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center shrink-0 shadow-lg shadow-blue-500/20">
-                                            <Sparkles size={16} className="text-white" />
-                                        </div>
-                                        <div className="bg-accent border border-border px-4 py-3 rounded-2xl rounded-tl-none flex items-center gap-1.5 shadow-sm">
-                                            <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-typing-dot" style={{ animationDelay: '0s' }} />
-                                            <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-typing-dot" style={{ animationDelay: '0.2s' }} />
-                                            <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-typing-dot" style={{ animationDelay: '0.4s' }} />
-                                        </div>
-                                    </div>
-                                )}
-                                <div ref={messagesEndRef} className="h-4" />
-                            </div>
-
-                            {/* Bottom Input Area */}
-                            <div className={`fixed bottom-0 left-0 right-0 transition-all duration-300 bg-background/80 backdrop-blur-xl border-t border-border p-3 lg:p-4 z-20 ${isSidebarOpen ? 'lg:left-[260px]' : 'lg:left-[68px]'}`}>
-                                <div className="max-w-3xl mx-auto relative group">
-                                    <div className="relative flex flex-col bg-card border border-border rounded-2xl shadow-xl transition-all">
-                                        {pastedImages.length > 0 && (
-                                            <div className="flex flex-wrap gap-2 ml-3 mt-3 shrink-0">
-                                                {pastedImages.map((img, idx) => (
-                                                    <div key={idx} className="relative group/image overflow-visible" style={{ width: '48px', height: '48px' }}>
-                                                        <img 
-                                                            src={img} 
-                                                            alt={`Pasted ${idx}`} 
-                                                            className="w-full h-full object-cover rounded-lg border border-border shadow-sm" 
-                                                        />
-                                                        <button 
-                                                            onClick={() => setPastedImages(prev => prev.filter((_, i) => i !== idx))}
-                                                            className="absolute w-4 h-4 bg-white border border-border rounded-full flex items-center justify-center text-black shadow-lg hover:bg-gray-100 transition-all z-30"
-                                                            style={{ top: '-6px', right: '-6px' }}
-                                                        >
-                                                            <X size={8} />
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                        {activeMode !== 'normal' && (
-                                            <div className="flex items-center gap-2 ml-4 mt-3 animate-fade-in">
-                                                <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm ${activeMode === 'thinking' ? 'bg-blue-500/10 border-blue-500/20 text-blue-500' : 'bg-purple-500/10 border-purple-500/20 text-purple-500'}`}>
-                                                    {activeMode === 'thinking' ? <Brain size={12} /> : <Telescope size={12} />}
-                                                    <span>{activeMode} mode</span>
-                                                    <button onClick={() => setActiveMode('normal')} className="ml-1 hover:opacity-70">
-                                                        <X size={10} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-                                        <div className="flex items-center pl-3">
-                                        <div className="relative">
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation()
-                                                    setIsPlusMenuOpen(!isPlusMenuOpen)
-                                                }}
-                                                className={`p-2 rounded-lg hover:bg-accent transition-colors ${isPlusMenuOpen ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                                            >
-                                                <Plus size={18} />
-                                            </button>
-
-                                            {isPlusMenuOpen && (
-                                                <div
-                                                    className="absolute bottom-full left-0 mb-2 w-64 bg-card border border-border rounded-2xl shadow-2xl py-2 z-50 animate-slide-up origin-bottom-left text-left"
-                                                    onClick={(e) => e.stopPropagation()}
-                                                >
-                                                    <button 
-                                                        onClick={() => fileInputRef.current?.click()}
-                                                        className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                                                    >
-                                                        <Paperclip size={16} />
-                                                        <span>Add photos & files</span>
-                                                    </button>
-                                                    <button 
-                                                        onClick={() => { setMessage('Create an image of '); setIsPlusMenuOpen(false); }}
-                                                        className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                                                    >
-                                                        <ImageIcon size={16} />
-                                                        <span>Create image</span>
-                                                    </button>
-                                                    <button 
-                                                        onClick={() => { setActiveMode('thinking'); setIsPlusMenuOpen(false); }}
-                                                        className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                                                    >
-                                                        <Lightbulb size={16} />
-                                                        <span>Thinking</span>
-                                                    </button>
-                                                    <button 
-                                                        onClick={() => { setActiveMode('research'); setIsPlusMenuOpen(false); }}
-                                                        className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                                                    >
-                                                        <Telescope size={16} />
-                                                        <span>Deep research</span>
-                                                    </button>
-                                                    <div className="h-[1px] bg-border my-1 mx-3" />
-                                                    <button className="flex items-center justify-between w-full px-4 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors group">
-                                                        <div className="flex items-center gap-3">
-                                                            <MoreHorizontal size={16} />
-                                                            <span>More</span>
-                                                        </div>
-                                                        <ChevronRight size={14} className="text-muted-foreground group-hover:text-foreground" />
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <textarea
-                                            placeholder="Ask anything..."
-                                            value={message}
-                                            onChange={(e) => setMessage(e.target.value)}
-                                            onKeyDown={handleKeyDown}
-                                            onPaste={handlePaste}
-                                            className="w-full bg-transparent px-3 py-4 outline-none text-foreground placeholder-muted-foreground resize-none h-14 max-h-[200px]"
-                                            rows={1}
-                                        />
-                                        <div className="flex items-center gap-2 pr-4 shrink-0">
-                                            <button className="p-2 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground transition-colors">
-                                                <Mic size={18} />
-                                            </button>
-                                            <button
-                                                onClick={handleSendMessage}
-                                                className="p-2 rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-500 transition-all hover:scale-105 active:scale-95"
-                                            >
-                                                <Send size={16} />
-                                            </button>
-                                        </div>
-                                    </div>
-                                    </div>
-                                </div>
-                                <div className="text-center mt-2">
-                                    <p className="text-[10px] text-muted-foreground/60 font-medium tracking-tight">IndusAI can make mistakes. Check important info.</p>
+                                {isTyping && <ThinkingRow />}
+                                <div ref={messagesEndRef} className="h-2" />
                                 </div>
                             </div>
-                        </div>
+
+                            {/* Bottom composer */}
+                            <div className="shrink-0 px-3 pb-2 pt-1 sm:px-4">
+                                <div className="mx-auto w-full max-w-3xl">
+                                    <ChatComposer {...composerProps} size="dock" autoFocus />
+                                    <p className="mt-2 text-center text-[11.5px] text-muted-foreground/80">IndusAI can make mistakes, so double-check it.</p>
+                                </div>
+                            </div>
+                        </>
                     )}
                 </div>
+                </LayoutGroup>
                 )}
             </main>
 {/* ─── Delete Chat Confirmation Modal ─── */}
