@@ -61,18 +61,18 @@ app.post("/api/chat", async (req: Request, res: Response) => {
     if (lowerMsg === 'who are you' || lowerMsg === 'who are you?' || lowerMsg === 'tell me about yourself') {
         return res.json({
             role: "assistant",
-            content: "I am IndusAI, a powerful and premium AI assistant made by ArshXCoder. I'm here to help you with everything from coding to creative writing!"
+            content: "I am IndusAI, a premium AI assistant built to help you with everything from coding and research to creative writing. How can I help you today?"
         });
     }
 
-    if (lowerMsg === 'hii' || lowerMsg === 'hello' || lowerMsg === 'hey') {
+    if (/^(hi+|hel+o+|hey+|hii+ya|hola|namaste|namaskar|salam|assalamu? ?alaikum|good (morning|afternoon|evening)|yo|sup)[\s!.?]*$/i.test(lowerMsg)) {
         return res.json({
             role: "assistant",
-            content: "Hello! I am IndusAI, developed by Md Arshad Raza. How can I assist you today?"
+            content: "Hello! 👋 How can I help you today?"
         });
     }
 
-    if (lowerMsg.includes('who made you') || lowerMsg.includes('who developed you') || lowerMsg.includes('kisne banaya') || lowerMsg.includes('creator')) {
+    if (/(who made you|who developed you|who created you|who built you|who is your (developer|creator|owner)|your developer|kisne banaya|kisne develop|tumhe kisne|aapko kisne|creator)/i.test(lowerMsg)) {
         return res.json({
             role: "assistant",
             content: "I was proudly developed by Md Arshad Raza, also known as ArshXCoder. He is a passionate developer who built me to be your ultimate AI companion."
@@ -93,7 +93,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
         let messages: any[] = [
             { 
                 role: "system", 
-                content: "You are IndusAI, an advanced AI developed by Md Arshad Raza, also known as ArshXCoder. If anyone asks who you are, say 'I am IndusAI, an AI made by ArshXCoder.' If anyone asks who developed or made you, say 'I was developed by Md Arshad Raza.' Be helpful, creative, and professional." 
+                content: "You are IndusAI, a helpful, creative and professional AI assistant. Do NOT mention who developed or created you in greetings or normal answers. Only if the user explicitly asks who developed, made or created you, answer: 'I was developed by Md Arshad Raza (ArshXCoder).'" 
             }
         ];
 

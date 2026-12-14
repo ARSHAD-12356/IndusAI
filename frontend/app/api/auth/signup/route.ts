@@ -2,13 +2,13 @@ import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongodb';
 import User from '@/lib/models/User';
 import bcrypt from 'bcryptjs';
-import { PROFESSION_VALUES } from '@/lib/professions';
+import { PROFESSION_VALUES, isValidSpecialization } from '@/lib/professions';
 
 export async function POST(req: Request) {
     try {
         await dbConnect();
         
-        const { name, email, password, profession } = await req.json();
+        const { name, email, password, profession, specialization = '' } = await req.json();
 
         if (!name || !email || !password || !profession) {
             return NextResponse.json({ error: 'Please fill in all fields' }, { status: 400 });
@@ -16,6 +16,10 @@ export async function POST(req: Request) {
 
         if (!PROFESSION_VALUES.includes(profession)) {
             return NextResponse.json({ error: 'Please select a valid profession' }, { status: 400 });
+        }
+
+        if (!isValidSpecialization(profession, specialization)) {
+            return NextResponse.json({ error: profession === 'business' ? 'Please select your type of business' : 'Please select your specialization' }, { status: 400 });
         }
 
         // Check if user exists
@@ -32,7 +36,8 @@ export async function POST(req: Request) {
             name,
             email,
             password: hashedPassword,
-            profession
+            profession,
+            specialization
         });
 
         return NextResponse.json({
@@ -40,7 +45,8 @@ export async function POST(req: Request) {
                 id: user._id,
                 name: user.name,
                 email: user.email,
-                profession: user.profession
+                profession: user.profession,
+                specialization: user.specialization || ''
             }
         }, { status: 201 });
     } catch (error: any) {

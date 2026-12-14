@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import {
     House, Bot, BookOpenCheck, ClipboardList, FileText, FileQuestion, FlaskConical, CodeXml,
     Briefcase, TrendingUp, CalendarDays, FolderOpen, MessageCircle, Sparkles, Search, Bell,
-    ChevronDown, Paperclip, Mic, Send, PenLine, Calculator, StickyNote, CircleHelp, CalendarCheck,
+    ChevronDown, Paperclip, Mic, Send, PenLine, Calculator, StickyNote, CircleHelp,
     Settings, ArrowRight, PanelLeftClose, PanelLeft, Flame, Award, Trophy, Zap, BookOpen,
-    Target, Clock, Menu, X, Lightbulb, ArrowLeft, Moon, Sun,
+    Target, Clock, Menu, X, ArrowLeft, Moon, Sun,
 } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { RobotMascot } from './RobotMascot'
+import { LogoMark } from '@/components/brand/Logo'
 import { WorkspaceModeToggle } from './WorkspaceModeToggle'
 
 type Icon = ComponentType<{ size?: number; className?: string; strokeWidth?: number }>
@@ -51,30 +52,18 @@ const ORBIT: { label: string; icon: Icon; iconClass: string; pos: string; prompt
     { label: 'Plan', icon: CalendarDays, iconClass: 'text-sky-300', pos: 'left-[38%] top-[85%]', prompt: 'Make a plan for ' },
 ]
 
-const CATEGORIES: { id: string; label: string; icon: Icon }[] = [
-    { id: 'all', label: 'Smart Suggestions', icon: Sparkles },
-    { id: 'study', label: 'Study', icon: BookOpen },
-    { id: 'assignments', label: 'Assignments', icon: ClipboardList },
-    { id: 'exams', label: 'Exams', icon: FileQuestion },
-    { id: 'research', label: 'Research', icon: Search },
-    { id: 'productivity', label: 'Productivity', icon: Target },
-]
-const MORE_CATEGORIES = [
-    { id: 'code', label: 'Coding' },
-    { id: 'writing', label: 'Writing' },
-]
-
 const ACTIONS: {
-    title: string; desc: string; icon: Icon; tile: string; iconClass: string; cats: string[]; prompt: string
+    title: string; desc: string; stepsLabel: 'Steps' | 'Scope'; steps: string
+    cta: string; icon: Icon; tile: string; iconClass: string; prompt: string
 }[] = [
-    { title: 'Study Anything', desc: 'Notes, explanations, summaries, mind maps', icon: BookOpen, tile: 'bg-violet-50 dark:bg-violet-500/15', iconClass: 'text-violet-500', cats: ['study'], prompt: 'Explain this topic in simple terms with examples: ' },
-    { title: 'Solve Problems', desc: 'Math, physics, chemistry, coding & more', icon: Calculator, tile: 'bg-emerald-50 dark:bg-emerald-500/15', iconClass: 'text-emerald-500', cats: ['study', 'assignments'], prompt: 'Solve this step by step: ' },
-    { title: 'Write & Improve', desc: 'Essays, reports, blogs, summaries', icon: PenLine, tile: 'bg-blue-50 dark:bg-blue-500/15', iconClass: 'text-blue-500', cats: ['assignments', 'writing'], prompt: 'Write and improve: ' },
-    { title: 'Research Deep', desc: 'Topic research, papers, facts & insights', icon: Search, tile: 'bg-fuchsia-50 dark:bg-fuchsia-500/15', iconClass: 'text-fuchsia-500', cats: ['research'], prompt: 'Do deep research on: ' },
-    { title: 'Create Notes', desc: 'Smart notes with AI, organized for you', icon: StickyNote, tile: 'bg-amber-50 dark:bg-amber-500/15', iconClass: 'text-amber-500', cats: ['study', 'productivity'], prompt: 'Create well-organized study notes on: ' },
-    { title: 'Practice & Quiz', desc: 'MCQs, tests, flashcards, instant feedback', icon: CircleHelp, tile: 'bg-rose-50 dark:bg-rose-500/15', iconClass: 'text-rose-500', cats: ['exams'], prompt: 'Make a 10-question MCQ quiz with answers on: ' },
-    { title: 'Code Assistance', desc: 'Write, debug, explain code in any language', icon: CodeXml, tile: 'bg-sky-50 dark:bg-sky-500/15', iconClass: 'text-sky-500', cats: ['code'], prompt: 'Help me with this code: ' },
-    { title: 'Plan & Organize', desc: 'Timetable, goals, tasks & reminders', icon: CalendarCheck, tile: 'bg-green-50 dark:bg-green-500/15', iconClass: 'text-green-600', cats: ['productivity'], prompt: 'Make a study timetable for: ' },
+    { title: 'Autonomous Exam Prep Agent', desc: 'Builds comprehensive 7-day study plans, active-recall notes, flashcards, and adaptive tests.', stepsLabel: 'Steps', steps: 'Analyze syllabus → Schedule tasks → Mock tests', cta: 'Launch Agent', icon: BookOpenCheck, tile: 'bg-violet-50 dark:bg-violet-500/15', iconClass: 'text-violet-500', prompt: 'Create a comprehensive 7-day exam prep plan for: ' },
+    { title: 'Step-by-Step Tutor Agent', desc: 'Guides you through complex STEM problems step by step without giving away the answer.', stepsLabel: 'Steps', steps: 'Diagnose doubt → Progressive hints → Interactive practice', cta: 'Deploy Tutor', icon: Bot, tile: 'bg-emerald-50 dark:bg-emerald-500/15', iconClass: 'text-emerald-500', prompt: 'Tutor me through this STEM problem step by step using hints, without giving away the answer: ' },
+    { title: 'Research & Assignment Agent', desc: 'Conducts deep literature research, synthesizes sources, and outlines and drafts academic papers.', stepsLabel: 'Steps', steps: 'Execute research → Outline → Draft & cite → Quality audit', cta: 'Start Research Agent', icon: PenLine, tile: 'bg-blue-50 dark:bg-blue-500/15', iconClass: 'text-blue-500', prompt: 'Research this assignment topic, synthesize reliable sources, and help me outline a cited paper: ' },
+    { title: 'Deep Thesis & Literature Agent', desc: 'Searches academic repositories, extracts citations, downloads papers, and synthesizes key insights.', stepsLabel: 'Scope', steps: 'Explore repositories → Synthesize findings → Build citation map', cta: 'Deep Search', icon: Search, tile: 'bg-violet-50 dark:bg-violet-500/15', iconClass: 'text-violet-500', prompt: 'Help me conduct a deep thesis literature search and build a citation map for: ' },
+    { title: 'Adaptive Note-Taking Agent', desc: 'Processes lectures, slides, and PDFs into structured active-recall notes and concept maps.', stepsLabel: 'Steps', steps: 'Transcribe / parse → Structure notes → Generate flashcards', cta: 'Analyze Materials', icon: ClipboardList, tile: 'bg-amber-50 dark:bg-amber-500/15', iconClass: 'text-amber-500', prompt: 'Turn my lecture, slides, or PDF into structured active-recall notes, a concept map, and flashcards: ' },
+    { title: 'AI Mock & Assessment Agent', desc: 'Generates syllabus-matched MCQs, rubrics, and mock exams with detailed feedback loops.', stepsLabel: 'Steps', steps: 'Match rubric → Generate exam → Grade & revise', cta: 'Run Mock Exam', icon: Target, tile: 'bg-rose-50 dark:bg-rose-500/15', iconClass: 'text-rose-500', prompt: 'Create a syllabus-matched mock exam with MCQs and a rubric, then provide detailed feedback for: ' },
+    { title: 'AI Code & Software Agent', desc: 'Builds, debugs, tests, and explains software projects step by step with code repositories.', stepsLabel: 'Steps', steps: 'Requirements → Architecture → Code & debug', cta: 'Launch Coding Agent', icon: CodeXml, tile: 'bg-cyan-50 dark:bg-cyan-500/15', iconClass: 'text-cyan-500', prompt: 'Help me plan, build, test, or debug this software project step by step: ' },
+    { title: 'Autonomous Schedule & Goal Planner', desc: 'Syncs deadlines, dynamically adapts study schedules, and sets achievable daily milestones.', stepsLabel: 'Scope', steps: 'Sync deadlines → Auto-schedule → Adaptive reminders', cta: 'Schedule Agent', icon: CalendarDays, tile: 'bg-green-50 dark:bg-green-500/15', iconClass: 'text-green-600', prompt: 'Create an adaptive study schedule with daily milestones and reminders for these deadlines and goals: ' },
 ]
 
 // Sample data until planner / achievements / progress have a backend
@@ -139,8 +128,6 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
     const [collapsed, setCollapsed] = useState(false)
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
     const [task, setTask] = useState('')
-    const [category, setCategory] = useState('all')
-    const [moreOpen, setMoreOpen] = useState(false)
     const [query, setQuery] = useState('')
     const [listening, setListening] = useState(false)
     const [now, setNow] = useState<Date | null>(null)
@@ -176,10 +163,8 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
 
     const q = query.trim().toLowerCase()
     const visibleActions = useMemo(
-        () => ACTIONS.filter(a =>
-            (category === 'all' || a.cats.includes(category)) &&
-            (!q || `${a.title} ${a.desc}`.toLowerCase().includes(q))),
-        [category, q],
+        () => ACTIONS.filter(a => !q || `${a.title} ${a.desc} ${a.steps}`.toLowerCase().includes(q)),
+        [q],
     )
     const recentTasks = useMemo(
         () => chats.filter(c => !q || c.name.toLowerCase().includes(q)).slice(0, 4),
@@ -249,12 +234,12 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
         >
             {/* logo */}
             <div className={`flex items-center px-5 pt-5 pb-4 ${collapsed ? 'lg:justify-center lg:px-0' : 'justify-between'}`}>
-                <div className="flex items-center gap-2">
-                    <Sparkles size={22} className="text-violet-400" strokeWidth={2.2} />
-                    <span className={`text-[22px] font-bold tracking-tight text-white ${collapsed ? 'lg:hidden' : ''}`}>
-                        Indus<span className="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">AI</span>
+                <span className="group flex items-center gap-2.5">
+                    <LogoMark size={34} className="shadow-[0_6px_18px_-4px_rgba(34,211,238,0.45)]" />
+                    <span className={`text-[22px] font-bold tracking-tight text-white${collapsed ? ' lg:hidden' : ''}`}>
+                        Indus<span className="bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 bg-clip-text text-transparent">AI</span>
                     </span>
-                </div>
+                </span>
                 <button
                     onClick={() => setCollapsed(c => !c)}
                     className={`hidden lg:flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/5 hover:text-white ${collapsed ? 'lg:hidden' : ''}`}
@@ -365,7 +350,7 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
 
     /* ─── home content ─── */
     const home = (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="grid grid-cols-1 gap-6">
             {/* left column */}
             <div className="min-w-0 space-y-6">
                 {/* hero */}
@@ -446,76 +431,35 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
                     </form>
                 </section>
 
-                {/* categories */}
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                    {CATEGORIES.map(c => {
-                        const active = category === c.id
-                        const Icon = c.icon
-                        return (
-                            <button
-                                key={c.id}
-                                onClick={() => setCategory(c.id)}
-                                className={`flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-[13px] transition-colors
-                                    ${active
-                                        ? 'border-violet-200 bg-violet-50 font-medium text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-200'
-                                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'}`}
-                            >
-                                <Icon size={14} />
-                                {c.label}
-                            </button>
-                        )
-                    })}
-                    <div className="relative">
-                        <button
-                            onClick={() => setMoreOpen(o => !o)}
-                            className={`flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-[13px] transition-colors
-                                ${MORE_CATEGORIES.some(m => m.id === category)
-                                    ? 'border-violet-200 bg-violet-50 font-medium text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-200'
-                                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'}`}
-                        >
-                            <Lightbulb size={14} />
-                            {MORE_CATEGORIES.find(m => m.id === category)?.label ?? 'More'}
-                            <ChevronDown size={13} />
-                        </button>
-                        {moreOpen && (
-                            <div className="absolute right-0 top-full z-20 mt-2 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-[#17142e]">
-                                {MORE_CATEGORIES.map(m => (
-                                    <button
-                                        key={m.id}
-                                        onClick={() => { setCategory(m.id); setMoreOpen(false) }}
-                                        className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-white/5"
-                                    >
-                                        {m.label}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-
                 {/* action cards */}
                 <section>
-                    <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">What would you like to do today?</h2>
+                    <h2 className="mb-4 text-xl font-semibold text-slate-900 dark:text-white">What goal should your AI Agents accomplish today?</h2>
                     {visibleActions.length === 0 ? (
                         <p className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-white/10">
                             Nothing matches “{query}”.
                         </p>
                     ) : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                             {visibleActions.map(a => {
                                 const Icon = a.icon
                                 return (
                                     <button
                                         key={a.title}
                                         onClick={() => prefill(a.prompt)}
-                                        className="group flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-lg hover:shadow-indigo-900/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-violet-500/40"
+                                        className="group flex min-h-[200px] w-full flex-col rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-lg hover:shadow-indigo-900/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-white/10 dark:bg-[#13121f] dark:hover:border-violet-500/40"
                                     >
-                                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${a.tile}`}>
-                                            <Icon size={22} className={a.iconClass} />
+                                        <span className="flex items-start gap-3">
+                                            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${a.tile}`}>
+                                                <Icon size={20} className={a.iconClass} />
+                                            </span>
+                                            <span className="pt-0.5 text-sm font-semibold leading-snug text-slate-900 dark:text-white">{a.title}</span>
                                         </span>
-                                        <span>
-                                            <span className="block text-sm font-semibold text-slate-900 dark:text-white">{a.title}</span>
-                                            <span className="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{a.desc}</span>
+                                        <span className="mt-3 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{a.desc}</span>
+                                        <span className="mt-3 block text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                                            <span className="font-semibold text-slate-700 dark:text-slate-300">{a.stepsLabel}:</span> {a.steps}
+                                        </span>
+                                        <span className="mt-auto flex items-center justify-end gap-1 pt-4 text-xs font-semibold text-slate-700 transition-colors group-hover:text-violet-600 dark:text-slate-200 dark:group-hover:text-violet-300">
+                                            {a.cta} <ArrowRight size={14} />
                                         </span>
                                     </button>
                                 )
@@ -596,7 +540,7 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
             </div>
 
             {/* right column */}
-            <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                 <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03]">
                     <div className="flex items-start justify-between">
                         <div>

@@ -30,7 +30,8 @@ export async function POST(req: Request) {
                 id: user._id,
                 name: user.name,
                 email: user.email,
-                profession: user.profession || ''
+                profession: user.profession || '',
+                specialization: user.specialization || ''
             }
         }, { status: 200 });
     } catch (error) {
