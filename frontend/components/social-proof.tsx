@@ -33,7 +33,7 @@ export function SocialProofSection() {
           <h2 className="text-3xl md:text-4xl font-bold text-foreground">Loved by people who build the future</h2>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {TESTIMONIALS.map((t, i) => (
             <motion.div
               key={i}

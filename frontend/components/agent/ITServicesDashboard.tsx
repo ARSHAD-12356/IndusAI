@@ -279,7 +279,7 @@ export function ITServicesDashboard({ user, businessLabel, chats, onSubmitTask, 
     const home = (
         <div className="space-y-6">
             {/* hero + stats */}
-            <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,1fr)_300px]">
                 <section className="relative min-h-[240px] rounded-[26px] px-7 py-7 shadow-[0_20px_50px_-20px_rgba(49,46,129,0.7)] sm:px-9">
                     {/* background is clipped; the robot is not, so its head rises above the card */}
                     <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[26px] bg-[linear-gradient(100deg,#0f172d_0%,#16275a_30%,#1c3a89_52%,#2d3f96_64%,#473896_84%,#6340a7_100%)]">
@@ -291,7 +291,7 @@ export function ITServicesDashboard({ user, businessLabel, chats, onSubmitTask, 
                         <h1 className="text-[28px] font-extrabold leading-[1.12] text-white sm:text-[32px] 2xl:text-[36px]">
                             Your AI-Powered
                             <br />
-                            <span className="whitespace-nowrap"><span className="bg-gradient-to-r from-sky-200 via-indigo-200 to-violet-200 bg-clip-text text-transparent">IT &amp; Software</span> Workspace</span>
+                            <span className="sm:whitespace-nowrap"><span className="bg-gradient-to-r from-sky-200 via-indigo-200 to-violet-200 bg-clip-text text-transparent">IT &amp; Software</span> Workspace</span>
                         </h1>
                         <p className="mt-4 text-[15px] text-indigo-100 sm:text-[17px]">Monitor. Automate. Deploy. Troubleshoot. All in one place.</p>
                         <form
@@ -341,7 +341,7 @@ export function ITServicesDashboard({ user, businessLabel, chats, onSubmitTask, 
             </div>
 
             {/* tools + assistant */}
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
                 <section>
                     <div className="mb-4 flex items-center justify-between">
                         <h2 className="flex items-center gap-2 text-[21px] font-bold text-slate-900 dark:text-white">
@@ -352,7 +352,7 @@ export function ITServicesDashboard({ user, businessLabel, chats, onSubmitTask, 
                         </button>
                     </div>
                     {tools.length ? (
-                        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">{tools.map(toolCard)}</div>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">{tools.map(toolCard)}</div>
                     ) : (
                         <p className={`${card} p-6 text-sm text-slate-500`}>No tools match “{query}”.</p>
                     )}
@@ -409,7 +409,7 @@ export function ITServicesDashboard({ user, businessLabel, chats, onSubmitTask, 
             </div>
 
             {/* activity, insights, promo */}
-            <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-[1fr_1.45fr_1fr]">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-[1fr_1.45fr_1fr]">
                 <section className={`${card} p-5`}>
                     <div className="flex items-center justify-between">
                         <h2 className="flex items-center gap-2 text-[17px] font-bold text-slate-900 dark:text-white">
@@ -449,7 +449,7 @@ export function ITServicesDashboard({ user, businessLabel, chats, onSubmitTask, 
                             Last 7 Days <ChevronDown size={14} />
                         </span>
                     </div>
-                    <div className="mt-3 grid items-center gap-4 sm:grid-cols-[1fr_150px]">
+                    <div className="mt-3 grid grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_150px]">
                         <svg viewBox={`0 0 ${W} ${H}`} className="h-[130px] w-full" aria-label="Activity over the last 7 days">
                             <defs>
                                 <linearGradient id="doc-chart-line" x1="0" y1="0" x2="1" y2="0">

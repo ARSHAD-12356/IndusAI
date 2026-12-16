@@ -276,7 +276,7 @@ export function TeacherDashboard({ user, chats, onSubmitTask, onSwitchToChat, on
     const home = (
         <div className="space-y-6">
             {/* hero + stats */}
-            <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,1fr)_300px]">
                 <section className="relative min-h-[240px] rounded-[26px] px-7 py-7 shadow-[0_20px_50px_-20px_rgba(49,46,129,0.7)] sm:px-9">
                     {/* background is clipped; the robot is not, so its head rises above the card */}
                     <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[26px] bg-gradient-to-br from-[#1a1257] via-[#2a1f9c] to-[#2563eb]">
@@ -344,7 +344,7 @@ export function TeacherDashboard({ user, chats, onSubmitTask, onSwitchToChat, on
             </div>
 
             {/* tools + assistant */}
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
                 <section>
                     <div className="mb-4 flex items-center justify-between">
                         <h2 className="flex items-center gap-2 text-[21px] font-bold text-slate-900 dark:text-white">
@@ -355,7 +355,7 @@ export function TeacherDashboard({ user, chats, onSubmitTask, onSwitchToChat, on
                         </button>
                     </div>
                     {tools.length ? (
-                        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">{tools.map(toolCard)}</div>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">{tools.map(toolCard)}</div>
                     ) : (
                         <p className={`${card} p-6 text-sm text-slate-500`}>No tools match “{query}”.</p>
                     )}
@@ -412,7 +412,7 @@ export function TeacherDashboard({ user, chats, onSubmitTask, onSwitchToChat, on
             </div>
 
             {/* activity, insights, promo */}
-            <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-[1fr_1.45fr_1fr]">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-[1fr_1.45fr_1fr]">
                 <section className={`${card} p-5`}>
                     <div className="flex items-center justify-between">
                         <h2 className="flex items-center gap-2 text-[17px] font-bold text-slate-900 dark:text-white">
@@ -452,7 +452,7 @@ export function TeacherDashboard({ user, chats, onSubmitTask, onSwitchToChat, on
                             Last 7 Days <ChevronDown size={14} />
                         </span>
                     </div>
-                    <div className="mt-3 grid items-center gap-4 sm:grid-cols-[1fr_150px]">
+                    <div className="mt-3 grid grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_150px]">
                         <svg viewBox={`0 0 ${W} ${H}`} className="h-[130px] w-full" aria-label="Activity over the last 7 days">
                             <defs>
                                 <linearGradient id="doc-chart-line" x1="0" y1="0" x2="1" y2="0">

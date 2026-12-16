@@ -241,7 +241,7 @@ export function McqQuiz({ questions, attempt, onAttempt, minutes, onReviseWeak }
             {questions.map((q, i) => (
                 <div key={i} className="rounded-2xl border border-slate-200/80 p-4 dark:border-white/10">
                     <p className="mb-3 text-[14.5px] font-medium text-slate-900 dark:text-white"><span className="mr-2 text-violet-500">Q{i + 1}.</span>{q.question}</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {q.options.map((o, j) => {
                             const chosen = a.answers[i] === j
                             const right = a.submitted && j === q.answer

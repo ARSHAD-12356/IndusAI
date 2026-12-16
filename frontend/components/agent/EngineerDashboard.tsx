@@ -256,7 +256,7 @@ export function EngineerDashboard({ user, roleLabel, chats, onSubmitTask, onSwit
 
     /* ─── home ─── */
     const home = (
-        <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,1fr)_340px]">
             {/* left column */}
             <div className="min-w-0 space-y-5">
                 {/* hero */}
@@ -332,7 +332,7 @@ export function EngineerDashboard({ user, roleLabel, chats, onSubmitTask, onSwit
                 </section>
 
                 {/* projects + analytics */}
-                <div className="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-[0.85fr_1.15fr]">
                     <section className={`${card} p-5`}>
                         <div className="flex items-center justify-between">
                             <h2 className={`text-[17px] font-bold ${heading}`}>Active Projects</h2>
@@ -371,7 +371,7 @@ export function EngineerDashboard({ user, roleLabel, chats, onSubmitTask, onSwit
                                 Last 7 Days <ChevronDown size={14} />
                             </span>
                         </div>
-                        <div className="mt-3 grid items-center gap-4 sm:grid-cols-[1fr_140px]">
+                        <div className="mt-3 grid grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_140px]">
                             <div>
                                 <svg viewBox={`0 0 ${W} ${H}`} className="h-[120px] w-full" aria-label="Development activity over the last 7 days">
                                     <defs>
@@ -400,7 +400,7 @@ export function EngineerDashboard({ user, roleLabel, chats, onSubmitTask, onSwit
             </div>
 
             {/* right column */}
-            <div className="grid content-start gap-5 md:grid-cols-2 2xl:grid-cols-1">
+            <div className="grid grid-cols-1 content-start gap-5 md:grid-cols-2 2xl:grid-cols-1">
                 <section className={`${card} p-4`}>
                     <div className="flex items-center justify-between">
                         <h2 className={`text-[17px] font-bold ${heading}`}>Developer Stats</h2>

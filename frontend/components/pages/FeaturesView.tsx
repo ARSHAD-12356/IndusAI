@@ -141,7 +141,7 @@ function ScrollStory() {
 
     return (
         <section ref={ref} className="relative bg-[#f7f8fc] py-24 dark:bg-[#0a0920]">
-            <div className="mx-auto grid max-w-[80rem] gap-12 px-5 lg:grid-cols-2 lg:px-8">
+            <div className="mx-auto grid grid-cols-1 max-w-[80rem] gap-12 px-5 lg:grid-cols-2 lg:px-8">
                 <div>
                     {FEATURES.map((feat, i) => {
                         const FIcon = feat.icon
@@ -206,7 +206,7 @@ function ModesCompare() {
     return (
         <section ref={ref} className="overflow-hidden py-28">
             <SectionHeading eyebrow="Two modes" title="Switch with one click." sub="Every IndusAI account has both. Use whichever fits the moment." />
-            <div className="relative mx-auto mt-16 grid max-w-5xl gap-6 px-5 [perspective:1400px] md:grid-cols-2">
+            <div className="relative mx-auto mt-16 grid grid-cols-1 max-w-5xl gap-6 px-5 [perspective:1400px] md:grid-cols-2">
                 {modes.map(m => {
                     const Icon = m.icon
                     return (
@@ -242,7 +242,7 @@ export function FeaturesView() {
             <ScrollStory />
             <ModesCompare />
             <section className="mx-auto max-w-[80rem] px-5 pb-4 lg:px-8">
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     {[{ i: ShieldCheck, t: 'Your data, your control', d: 'Delete chats and files whenever you want.' }, { i: Send, t: 'Works in your browser', d: 'Nothing to install. Open it and start.' }, { i: ListChecks, t: 'Free to start', d: 'Try both modes on the free plan.' }].map(({ i: I, t, d }) => (
                         <div key={t} className="rounded-3xl border border-slate-200 p-6 transition-transform hover:-translate-y-1 dark:border-white/10">
                             <I size={22} className="text-sky-500" />

@@ -47,7 +47,7 @@ export function BlogIndexView() {
             <PageHero eyebrow="Blog" title="Ideas, guides and" highlight="product stories." subtitle="How people use AI agents for real work, and what we are learning while building IndusAI.">
                 <Link href={`/blog/${featured.slug}`} className="block text-left">
                     <TiltCard max={5} className="mx-auto max-w-6xl">
-                        <div className="grid overflow-hidden rounded-[32px] border border-slate-200 bg-white shadow-[0_40px_90px_-40px_rgba(15,23,42,0.45)] md:grid-cols-[1.1fr_1fr] dark:border-white/10 dark:bg-[#0f0d24]">
+                        <div className="grid grid-cols-1 overflow-hidden rounded-[32px] border border-slate-200 bg-white shadow-[0_40px_90px_-40px_rgba(15,23,42,0.45)] md:grid-cols-[1.1fr_1fr] dark:border-white/10 dark:bg-[#0f0d24]">
                             <div className="[perspective:900px]"><Cover post={featured} big /></div>
                             <div className="flex flex-col justify-center p-8 sm:p-12">
                                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-600 dark:text-cyan-300">Featured</p>
@@ -70,7 +70,7 @@ export function BlogIndexView() {
                         </button>
                     ))}
                 </div>
-                <motion.div data-post-grid layout className="mt-10 grid gap-6 [perspective:1400px] sm:grid-cols-2 lg:grid-cols-3">
+                <motion.div data-post-grid layout className="mt-10 grid grid-cols-1 gap-6 [perspective:1400px] sm:grid-cols-2 lg:grid-cols-3">
                     <AnimatePresence mode="popLayout">
                         {list.map(p => (
                             <motion.div key={p.slug} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.35 }} className="h-full">
@@ -142,7 +142,7 @@ export function BlogPostView({ slug }: { slug: string }) {
             </article>
             <section className="mx-auto max-w-[80rem] px-5 py-16 lg:px-8">
                 <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Keep reading</h2>
-                <div className="mt-6 grid gap-6 sm:grid-cols-3">
+                <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-3">
                     {more.map(p => (
                         <TiltCard key={p.slug} max={9}>
                             <Link href={`/blog/${p.slug}`} className="block overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]">

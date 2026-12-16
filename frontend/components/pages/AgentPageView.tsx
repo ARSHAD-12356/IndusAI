@@ -107,7 +107,7 @@ function StackedCapabilities({ slug }: { slug: AgentSlug }) {
 
     return (
         <section ref={ref} className="relative bg-[#f7f8fc] py-28 dark:bg-[#0a0920]">
-            <div className="mx-auto grid max-w-[80rem] gap-14 px-5 lg:grid-cols-[0.9fr_1.1fr] lg:px-8">
+            <div className="mx-auto grid grid-cols-1 max-w-[80rem] gap-14 px-5 lg:grid-cols-[0.9fr_1.1fr] lg:px-8">
                 <div className="lg:sticky lg:top-32 lg:h-fit">
                     <SectionHeading center={false} eyebrow="What it does" title={`Built around the way ${agent.people} work.`} sub="Six things your agent handles from start to finish, so you only review the result." />
                 </div>
@@ -228,7 +228,7 @@ function OtherAgents({ slug }: { slug: AgentSlug }) {
     return (
         <section className="mx-auto max-w-[80rem] px-5 pb-10 lg:px-8">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Other agents on IndusAI</h2>
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {AGENT_LINKS.filter(a => a.slug !== slug).map(a => {
                     const Icon = a.icon
                     return (

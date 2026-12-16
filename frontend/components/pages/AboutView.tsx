@@ -86,7 +86,7 @@ function ValuesCylinder() {
                 </div>
             </div>
             {/* mobile: simple grid */}
-            <div className="relative mx-auto mt-12 grid max-w-2xl gap-4 px-5 sm:grid-cols-2 lg:hidden">
+            <div className="relative mx-auto mt-12 grid grid-cols-1 max-w-2xl gap-4 px-5 sm:grid-cols-2 lg:hidden">
                 {VALUES.map(v => {
                     const Icon = v.icon
                     return (
@@ -122,7 +122,7 @@ function Roadmap() {
                 <div className="absolute left-0 right-0 top-[22px] hidden h-px bg-slate-200 md:block dark:bg-white/10">
                     <div data-road-line className="h-px origin-left bg-gradient-to-r from-cyan-500 via-blue-500 to-violet-500" />
                 </div>
-                <div className="grid gap-8 md:grid-cols-4">
+                <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
                     {ROADMAP.map(r => (
                         <div key={r.title} data-road-item>
                             <span className={`relative flex h-11 w-11 items-center justify-center rounded-full border-4 border-white dark:border-[#07061a] ${r.done ? 'bg-gradient-to-br from-cyan-500 to-blue-600 text-white' : 'bg-slate-200 dark:bg-white/10'}`}>

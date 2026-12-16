@@ -108,7 +108,7 @@ export function PricingView() {
         <SiteShell>
             <PageHero eyebrow="Pricing" title="Simple plans." highlight="Start free." subtitle="Use Chat Mode and the Student Agent for free. Upgrade when your agent becomes part of your day.">
                 <BillingToggle yearly={yearly} onChange={setYearly} />
-                <div ref={cardsRef} className="mx-auto mt-14 grid max-w-6xl gap-6 text-left lg:grid-cols-3">
+                <div ref={cardsRef} className="mx-auto mt-14 grid grid-cols-1 max-w-6xl gap-6 text-left lg:grid-cols-3">
                     {PLANS.map(p => (
                         <div key={p.id} data-plan className={p.featured ? 'lg:-mt-4' : ''}>
                             <TiltCard max={7} className="h-full">

@@ -361,7 +361,7 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
                         <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-violet-600/30 blur-3xl" />
                         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-indigo-600/25 blur-3xl" />
 
-                        <div className="relative grid items-center gap-6 md:grid-cols-[1fr_1.05fr]">
+                        <div className="relative grid grid-cols-1 items-center gap-6 md:grid-cols-[1fr_1.05fr]">
                             <div>
                                 <h1 className="text-[28px] font-bold leading-tight text-white sm:text-[32px]">
                                     Your All-in-One
@@ -655,7 +655,7 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
                                 onChange={m => { if (m === 'chat') onSwitchToChat() }}
                                 className="shrink-0"
                             />
-                            <div className="ml-auto flex w-full max-w-md items-center gap-3 rounded-full border border-slate-200 bg-white px-4 py-2 dark:border-white/10 dark:bg-white/5">
+                            <div className="ml-auto flex w-full min-w-0 max-w-md items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 dark:border-white/10 dark:bg-white/5">
                                 <Search size={16} className="text-slate-400" />
                                 <input
                                     ref={searchRef}
@@ -670,7 +670,7 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
                                     <kbd className="hidden rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500 sm:block dark:border-white/10">Ctrl K</kbd>
                                 )}
                             </div>
-                            <button className="relative text-slate-500 hover:text-slate-800 dark:text-slate-300" title="Notifications">
+                            <button className="relative hidden shrink-0 text-slate-500 hover:text-slate-800 sm:block dark:text-slate-300" title="Notifications">
                                 <Bell size={19} />
                                 <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500" />
                             </button>

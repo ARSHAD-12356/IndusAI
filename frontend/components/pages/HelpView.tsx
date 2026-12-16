@@ -121,7 +121,7 @@ export function HelpView() {
                                 </div>
                             </motion.div>
                         ) : (
-                            <motion.div key="cats" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid gap-5 [perspective:1200px] md:grid-cols-2 lg:grid-cols-3">
+                            <motion.div key="cats" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid grid-cols-1 gap-5 [perspective:1200px] md:grid-cols-2 lg:grid-cols-3">
                                 {CATEGORIES.map(c => {
                                     const Icon = c.icon
                                     return (

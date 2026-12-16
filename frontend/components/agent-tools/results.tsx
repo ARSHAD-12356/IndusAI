@@ -82,7 +82,7 @@ function ExamPrep({ output, state, update }: ResultProps) {
                 <DownloadButton name="exam-plan.md" content={md} label="Download pack" />
             </div>
             {tab === 'plan' && (
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {plan.map((d: any, i: number) => (
                         <Card key={i} title={<>Day {d.day || i + 1}<span className="font-normal text-slate-500 dark:text-slate-400"> · {d.focus}</span></>} icon={<CalendarDays size={16} className="text-violet-500" />}>
                             {(d.tasks || []).map((t: any, j: number) => (
@@ -93,7 +93,7 @@ function ExamPrep({ output, state, update }: ResultProps) {
                 </div>
             )}
             {tab === 'notes' && (
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {(output.notes || []).map((n: any, i: number) => <Card key={i} title={n.topic} icon={<BookOpen size={16} className="text-violet-500" />}><Bullets items={n.points} /></Card>)}
                 </div>
             )}
@@ -207,7 +207,7 @@ function Research({ output }: ResultProps) {
             <Card>
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">{output.title}</h2>
                 <p className="mt-2 flex gap-2 text-[14px] italic text-slate-600 dark:text-slate-300"><Quote size={15} className="mt-0.5 shrink-0 text-blue-500" />{output.thesis}</p>
-                <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <Stat label="Words" value={`${output.wordCount} / ${output.targetWords}`} />
                     <Stat label="Real sources found" value={String((output.sources || []).length)} />
                     <Stat label="Citation style" value={output.style} />
@@ -318,7 +318,7 @@ function Literature({ output }: ResultProps) {
             {tab === 'synthesis' && (
                 <>
                     <Card title="What the literature says" icon={<Sparkles size={16} className="text-violet-500" />}><p className="text-[14.5px] leading-relaxed text-slate-700 dark:text-slate-300">{output.summary}</p></Card>
-                    <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         {(output.themes || []).map((t: any, i: number) => (
                             <Card key={i} title={t.name} icon={<span className="h-3 w-3 rounded-full" style={{ background: THEME_COLORS[i % THEME_COLORS.length] }} />}>
                                 <p className="text-[13.5px] text-slate-600 dark:text-slate-300">{t.description}</p>
@@ -339,7 +339,7 @@ function Literature({ output }: ResultProps) {
             )}
             {tab === 'map' && <Card title="Citation & theme map" icon={<Network size={16} className="text-violet-500" />}><CitationMap papers={papers} themes={output.themes || []} links={output.links || []} /></Card>}
             {tab === 'gaps' && (
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <Card title="Research gaps" icon={<AlertTriangle size={16} className="text-amber-500" />}><Bullets items={output.gaps || []} /></Card>
                     <Card title="Next steps for your thesis" icon={<Target size={16} className="text-emerald-500" />}><Bullets items={output.nextSteps || []} /></Card>
                 </div>
@@ -422,7 +422,7 @@ function Notes({ output, input, state, update }: ResultProps) {
                 <div className="flex gap-2"><CopyButton text={md} /><DownloadButton name="notes.md" content={md} /></div>
             </div>
             {tab === 'notes' && (
-                <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
                     <div className="space-y-4">{(output.sections || []).map((s: any, i: number) => <Card key={i} title={s.heading}><Bullets items={s.points} /></Card>)}</div>
                     <Card title="Key terms">
                         <dl className="space-y-3">{(output.keyTerms || []).map((k: any, i: number) => <div key={i}><dt className="text-[13.5px] font-semibold text-slate-900 dark:text-white">{k.term}</dt><dd className="text-[13px] text-slate-600 dark:text-slate-400">{k.definition}</dd></div>)}</dl>
@@ -524,14 +524,14 @@ function Code({ output }: ResultProps) {
                 <CopyButton text={all} label="Copy all files" />
             </div>
             {tab === 'debug' && output.debug && (
-                <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <Card title="Root cause" icon={<Bug size={16} className="text-rose-500" />}><p className="text-[14px] text-slate-700 dark:text-slate-300">{output.debug.rootCause}</p></Card>
                     <Card title="The fix" icon={<CheckCircle2 size={16} className="text-emerald-500" />}><p className="text-[14px] text-slate-700 dark:text-slate-300">{output.debug.fix}</p></Card>
                     <Card title="Why it works" icon={<Lightbulb size={16} className="text-amber-500" />}><p className="text-[14px] text-slate-700 dark:text-slate-300">{output.debug.explanation}</p></Card>
                 </div>
             )}
             {tab === 'overview' && (
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <Card title="Requirements" icon={<ListChecks size={16} className="text-cyan-500" />}><Bullets items={output.requirements || []} /></Card>
                     <Card title="Architecture" icon={<Network size={16} className="text-cyan-500" />}>
                         <ul className="space-y-2.5">{(output.architecture || []).map((a: any, i: number) => <li key={i} className="text-[13.5px] text-slate-700 dark:text-slate-300"><b className="font-mono text-cyan-700 dark:text-cyan-300">{a.name}</b>: {a.responsibility}</li>)}</ul>
@@ -540,7 +540,7 @@ function Code({ output }: ResultProps) {
             )}
             {tab === 'code' && (
                 files.length ? (
-                    <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[220px_1fr]">
                         <Card>
                             <ul className="space-y-1">
                                 {files.map((x, i) => (
@@ -563,7 +563,7 @@ function Code({ output }: ResultProps) {
                 ) : <Empty>No files were generated.</Empty>
             )}
             {tab === 'run' && (
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <Card title="How to run" icon={<Play size={16} className="text-emerald-500" />}>
                         <ol className="space-y-2">{(output.runSteps || []).map((s: string, i: number) => <li key={i} className="text-[13.5px] text-slate-700 dark:text-slate-300"><span className="mr-2 font-semibold text-emerald-600">{i + 1}.</span><Md>{s}</Md></li>)}</ol>
                     </Card>
@@ -618,7 +618,7 @@ function Schedule({ output, state, update }: ResultProps) {
                     {output.warnings.map((w: string, i: number) => <p key={i} className="flex gap-2"><AlertTriangle size={15} className="mt-0.5 shrink-0" />{w}</p>)}
                 </div>
             )}
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {deadlines.map((d: any, i: number) => (
                     <Card key={i}>
                         <div className="mb-2 flex items-start justify-between gap-2">
@@ -637,7 +637,7 @@ function Schedule({ output, state, update }: ResultProps) {
                 <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">Day-by-day schedule</h3>
                 <DownloadButton name="study-schedule.ics" content={buildIcs(output)} type="text/calendar" label="Add to calendar (.ics)" />
             </div>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {days.map((day: any) => (
                     <div key={day.date} className={`rounded-2xl border p-4 ${day.date === today ? 'border-violet-400 bg-violet-50/50 dark:border-violet-500/50 dark:bg-violet-500/10' : 'border-slate-200/80 bg-white dark:border-white/10 dark:bg-white/[0.03]'}`}>
                         <p className="mb-2 flex items-center justify-between text-sm font-semibold text-slate-900 dark:text-white">{fmt(day.date)}{day.date === today && <span className="text-[11px] font-medium text-violet-600">Today</span>}</p>
@@ -649,7 +649,7 @@ function Schedule({ output, state, update }: ResultProps) {
                     </div>
                 ))}
             </div>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Card title="Reminders" icon={<Bell size={16} className="text-violet-500" />}>
                     <ul className="space-y-2">{(output.reminders || []).map((r: any, i: number) => <li key={i} className="text-[13px] text-slate-700 dark:text-slate-300"><span className="mr-2 font-mono text-xs text-slate-400">{r.date}</span>{r.text}</li>)}</ul>
                 </Card>

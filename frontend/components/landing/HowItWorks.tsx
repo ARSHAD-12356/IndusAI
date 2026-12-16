@@ -109,7 +109,7 @@ export function HowItWorks() {
                             const Icon = s.icon
                             const left = i % 2 === 0
                             return (
-                                <div key={s.no} data-how-step className="relative grid items-center gap-8 pl-14 lg:grid-cols-2 lg:gap-24 lg:pl-0">
+                                <div key={s.no} data-how-step className="relative grid grid-cols-1 items-center gap-8 pl-14 lg:grid-cols-2 lg:gap-24 lg:pl-0">
                                     <span data-how-dot className="absolute left-5 top-6 flex h-10 w-10 -translate-x-1/2 items-center justify-center rounded-full border-4 border-[#f7f7fc] bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white shadow-lg shadow-violet-500/40 lg:left-1/2 lg:top-1/2 lg:-translate-y-1/2 dark:border-[#0a0920]">
                                         <Icon size={16} />
                                     </span>

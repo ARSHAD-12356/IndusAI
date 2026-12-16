@@ -90,7 +90,7 @@ export function FeaturesBento() {
                 <div data-bento-grid className="mt-16 grid auto-rows-[minmax(200px,auto)] grid-cols-1 gap-4 [perspective:1400px] md:grid-cols-6">
                     <Card className="md:col-span-4 md:row-span-2">
                         <CardText icon={Globe} title="Deep research with sources" text="Searches the web and your files, reads every page and gives you an answer you can verify." />
-                        <div className="mt-6 grid gap-2 sm:grid-cols-2">
+                        <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {['WHO · Global report 2025', 'Nature · Peer-reviewed study', 'Your notes · Chapter 5.pdf', 'Gov.in · Official guidelines', 'arXiv · Latest preprint', 'Statista · Market data'].map(s => (
                                 <div key={s} data-source className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-[13px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
                                     <FileText size={14} className="shrink-0 text-violet-500" /><span className="truncate">{s}</span><Check size={14} className="ml-auto shrink-0 text-emerald-500" />

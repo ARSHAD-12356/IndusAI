@@ -315,9 +315,9 @@ export function HeroSection() {
     >
       <GridBackground mx={mx} my={my} />
 
-      <div className="relative z-10 mx-auto grid w-full max-w-[88rem] items-center gap-16 px-5 pb-24 pt-14 lg:grid-cols-[1fr_1.05fr] lg:px-8 lg:pt-20">
+      <div className="relative z-10 mx-auto grid w-full max-w-[88rem] grid-cols-1 items-center gap-16 px-5 pb-24 pt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:px-8 lg:pt-20">
         {/* ── copy ── */}
-        <motion.div style={reduce ? undefined : { y: copyY, opacity: copyOpacity }} className="max-w-xl">
+        <motion.div style={reduce ? undefined : { y: copyY, opacity: copyOpacity }} className="min-w-0 max-w-xl">
           <motion.div {...fade(0)} className="inline-flex items-center gap-2 rounded-full border border-indigo-200/70 bg-white/70 py-1 pl-1 pr-3 text-xs font-medium text-indigo-700 shadow-sm backdrop-blur dark:border-indigo-400/20 dark:bg-white/5 dark:text-indigo-200">
             <span className="rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 px-2 py-0.5 text-[10px] font-semibold text-white">NEW</span>
             Profession-specific AI agents

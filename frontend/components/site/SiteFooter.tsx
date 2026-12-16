@@ -26,7 +26,7 @@ export function SiteFooter() {
 
     return (
         <footer ref={ref} data-nav-dark className="relative overflow-hidden border-t border-white/10 bg-[#07061a] px-5 pt-16 text-white lg:px-8">
-            <div className="mx-auto grid max-w-[80rem] gap-10 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-[1.5fr_repeat(5,1fr)]">
+            <div className="mx-auto grid grid-cols-1 max-w-[80rem] gap-10 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-[1.5fr_repeat(5,1fr)]">
                 <div data-foot-col className="sm:col-span-2 md:col-span-3 lg:col-span-1">
                     <Logo size={34} className="[&>span:last-child]:text-white" />
                     <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-400">AI agents built for every profession. Plan, research, create and deliver, all in one workspace.</p>

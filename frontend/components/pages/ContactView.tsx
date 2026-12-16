@@ -100,11 +100,11 @@ function ContactForm() {
     }
 
     return (
-        <section id="message" className="mx-auto grid max-w-[80rem] gap-10 px-5 pb-28 lg:grid-cols-[0.9fr_1.1fr] lg:px-8">
+        <section id="message" className="mx-auto grid grid-cols-1 max-w-[80rem] gap-10 px-5 pb-28 lg:grid-cols-[0.9fr_1.1fr] lg:px-8">
             <div>
                 <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">What is it about?</h2>
                 <p className="mt-2 text-slate-600 dark:text-slate-400">Pick a topic so your message reaches the right person.</p>
-                <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-1 [perspective:900px]">
+                <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 [perspective:900px]">
                     {TOPICS.map(t => {
                         const Icon = t.icon
                         const active = topic === t.id
@@ -139,7 +139,7 @@ function ContactForm() {
                         ) : (
                             <motion.form key="form" onSubmit={submit} exit={{ opacity: 0, rotateX: 30 }} className="space-y-4">
                                 <h3 className="text-2xl font-bold text-slate-900 dark:text-white">Send us a message</h3>
-                                <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <FloatingField label="Your name"><input required maxLength={80} placeholder="Your name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={inputClass} /></FloatingField>
                                     <FloatingField label="Email"><input required type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={inputClass} /></FloatingField>
                                 </div>

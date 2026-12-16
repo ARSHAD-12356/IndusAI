@@ -70,7 +70,7 @@ export function ChangelogView() {
                     </div>
                     <div className="space-y-16">
                         {ENTRIES.map(e => (
-                            <div key={e.date} data-log-entry className="relative grid gap-4 pl-10 md:grid-cols-[160px_1fr] md:gap-12 md:pl-0">
+                            <div key={e.date} data-log-entry className="relative grid grid-cols-1 gap-4 pl-10 md:grid-cols-[160px_1fr] md:gap-12 md:pl-0">
                                 <div className="md:sticky md:top-32 md:h-fit md:text-right">
                                     <p className="text-sm font-semibold text-slate-900 dark:text-white">{formatDate(e.date)}</p>
                                 </div>

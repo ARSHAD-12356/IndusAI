@@ -53,7 +53,7 @@ export function LegalView({ doc: docKey }: { doc: keyof typeof DOCS }) {
                     </div>
                 </section>
 
-                <section className="mx-auto grid max-w-6xl gap-12 px-5 pb-28 lg:grid-cols-[240px_1fr] lg:px-8">
+                <section className="mx-auto grid grid-cols-1 max-w-6xl gap-12 px-5 pb-28 lg:grid-cols-[240px_1fr] lg:px-8">
                     <aside className="hidden lg:block">
                         <div className="sticky top-32">
                             <div className="mb-6 flex items-center gap-3">
