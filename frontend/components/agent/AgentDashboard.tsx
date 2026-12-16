@@ -9,6 +9,7 @@ import {
     Target, Clock, Menu, X, ArrowLeft, Moon, Sun,
 } from 'lucide-react'
 import { useTheme } from 'next-themes'
+import { useRouter } from 'next/navigation'
 import { RobotMascot } from './RobotMascot'
 import { LogoMark } from '@/components/brand/Logo'
 import { WorkspaceModeToggle } from './WorkspaceModeToggle'
@@ -53,17 +54,17 @@ const ORBIT: { label: string; icon: Icon; iconClass: string; pos: string; prompt
 ]
 
 const ACTIONS: {
-    title: string; desc: string; stepsLabel: 'Steps' | 'Scope'; steps: string
+    tool: string; title: string; desc: string; stepsLabel: 'Steps' | 'Scope'; steps: string
     cta: string; icon: Icon; tile: string; iconClass: string; prompt: string
 }[] = [
-    { title: 'Autonomous Exam Prep Agent', desc: 'Builds comprehensive 7-day study plans, active-recall notes, flashcards, and adaptive tests.', stepsLabel: 'Steps', steps: 'Analyze syllabus → Schedule tasks → Mock tests', cta: 'Launch Agent', icon: BookOpenCheck, tile: 'bg-violet-50 dark:bg-violet-500/15', iconClass: 'text-violet-500', prompt: 'Create a comprehensive 7-day exam prep plan for: ' },
-    { title: 'Step-by-Step Tutor Agent', desc: 'Guides you through complex STEM problems step by step without giving away the answer.', stepsLabel: 'Steps', steps: 'Diagnose doubt → Progressive hints → Interactive practice', cta: 'Deploy Tutor', icon: Bot, tile: 'bg-emerald-50 dark:bg-emerald-500/15', iconClass: 'text-emerald-500', prompt: 'Tutor me through this STEM problem step by step using hints, without giving away the answer: ' },
-    { title: 'Research & Assignment Agent', desc: 'Conducts deep literature research, synthesizes sources, and outlines and drafts academic papers.', stepsLabel: 'Steps', steps: 'Execute research → Outline → Draft & cite → Quality audit', cta: 'Start Research Agent', icon: PenLine, tile: 'bg-blue-50 dark:bg-blue-500/15', iconClass: 'text-blue-500', prompt: 'Research this assignment topic, synthesize reliable sources, and help me outline a cited paper: ' },
-    { title: 'Deep Thesis & Literature Agent', desc: 'Searches academic repositories, extracts citations, downloads papers, and synthesizes key insights.', stepsLabel: 'Scope', steps: 'Explore repositories → Synthesize findings → Build citation map', cta: 'Deep Search', icon: Search, tile: 'bg-violet-50 dark:bg-violet-500/15', iconClass: 'text-violet-500', prompt: 'Help me conduct a deep thesis literature search and build a citation map for: ' },
-    { title: 'Adaptive Note-Taking Agent', desc: 'Processes lectures, slides, and PDFs into structured active-recall notes and concept maps.', stepsLabel: 'Steps', steps: 'Transcribe / parse → Structure notes → Generate flashcards', cta: 'Analyze Materials', icon: ClipboardList, tile: 'bg-amber-50 dark:bg-amber-500/15', iconClass: 'text-amber-500', prompt: 'Turn my lecture, slides, or PDF into structured active-recall notes, a concept map, and flashcards: ' },
-    { title: 'AI Mock & Assessment Agent', desc: 'Generates syllabus-matched MCQs, rubrics, and mock exams with detailed feedback loops.', stepsLabel: 'Steps', steps: 'Match rubric → Generate exam → Grade & revise', cta: 'Run Mock Exam', icon: Target, tile: 'bg-rose-50 dark:bg-rose-500/15', iconClass: 'text-rose-500', prompt: 'Create a syllabus-matched mock exam with MCQs and a rubric, then provide detailed feedback for: ' },
-    { title: 'AI Code & Software Agent', desc: 'Builds, debugs, tests, and explains software projects step by step with code repositories.', stepsLabel: 'Steps', steps: 'Requirements → Architecture → Code & debug', cta: 'Launch Coding Agent', icon: CodeXml, tile: 'bg-cyan-50 dark:bg-cyan-500/15', iconClass: 'text-cyan-500', prompt: 'Help me plan, build, test, or debug this software project step by step: ' },
-    { title: 'Autonomous Schedule & Goal Planner', desc: 'Syncs deadlines, dynamically adapts study schedules, and sets achievable daily milestones.', stepsLabel: 'Scope', steps: 'Sync deadlines → Auto-schedule → Adaptive reminders', cta: 'Schedule Agent', icon: CalendarDays, tile: 'bg-green-50 dark:bg-green-500/15', iconClass: 'text-green-600', prompt: 'Create an adaptive study schedule with daily milestones and reminders for these deadlines and goals: ' },
+    { tool: 'exam-prep', title: 'Autonomous Exam Prep Agent', desc: 'Builds comprehensive 7-day study plans, active-recall notes, flashcards, and adaptive tests.', stepsLabel: 'Steps', steps: 'Analyze syllabus → Schedule tasks → Mock tests', cta: 'Launch Agent', icon: BookOpenCheck, tile: 'bg-violet-50 dark:bg-violet-500/15', iconClass: 'text-violet-500', prompt: 'Create a comprehensive 7-day exam prep plan for: ' },
+    { tool: 'tutor', title: 'Step-by-Step Tutor Agent', desc: 'Guides you through complex STEM problems step by step without giving away the answer.', stepsLabel: 'Steps', steps: 'Diagnose doubt → Progressive hints → Interactive practice', cta: 'Deploy Tutor', icon: Bot, tile: 'bg-emerald-50 dark:bg-emerald-500/15', iconClass: 'text-emerald-500', prompt: 'Tutor me through this STEM problem step by step using hints, without giving away the answer: ' },
+    { tool: 'research', title: 'Research & Assignment Agent', desc: 'Conducts deep literature research, synthesizes sources, and outlines and drafts academic papers.', stepsLabel: 'Steps', steps: 'Execute research → Outline → Draft & cite → Quality audit', cta: 'Start Research Agent', icon: PenLine, tile: 'bg-blue-50 dark:bg-blue-500/15', iconClass: 'text-blue-500', prompt: 'Research this assignment topic, synthesize reliable sources, and help me outline a cited paper: ' },
+    { tool: 'literature', title: 'Deep Thesis & Literature Agent', desc: 'Searches academic repositories, extracts citations, downloads papers, and synthesizes key insights.', stepsLabel: 'Scope', steps: 'Explore repositories → Synthesize findings → Build citation map', cta: 'Deep Search', icon: Search, tile: 'bg-violet-50 dark:bg-violet-500/15', iconClass: 'text-violet-500', prompt: 'Help me conduct a deep thesis literature search and build a citation map for: ' },
+    { tool: 'notes', title: 'Adaptive Note-Taking Agent', desc: 'Processes lectures, slides, and PDFs into structured active-recall notes and concept maps.', stepsLabel: 'Steps', steps: 'Transcribe / parse → Structure notes → Generate flashcards', cta: 'Analyze Materials', icon: ClipboardList, tile: 'bg-amber-50 dark:bg-amber-500/15', iconClass: 'text-amber-500', prompt: 'Turn my lecture, slides, or PDF into structured active-recall notes, a concept map, and flashcards: ' },
+    { tool: 'mock-exam', title: 'AI Mock & Assessment Agent', desc: 'Generates syllabus-matched MCQs, rubrics, and mock exams with detailed feedback loops.', stepsLabel: 'Steps', steps: 'Match rubric → Generate exam → Grade & revise', cta: 'Run Mock Exam', icon: Target, tile: 'bg-rose-50 dark:bg-rose-500/15', iconClass: 'text-rose-500', prompt: 'Create a syllabus-matched mock exam with MCQs and a rubric, then provide detailed feedback for: ' },
+    { tool: 'code', title: 'AI Code & Software Agent', desc: 'Builds, debugs, tests, and explains software projects step by step with code repositories.', stepsLabel: 'Steps', steps: 'Requirements → Architecture → Code & debug', cta: 'Launch Coding Agent', icon: CodeXml, tile: 'bg-cyan-50 dark:bg-cyan-500/15', iconClass: 'text-cyan-500', prompt: 'Help me plan, build, test, or debug this software project step by step: ' },
+    { tool: 'schedule', title: 'Autonomous Schedule & Goal Planner', desc: 'Syncs deadlines, dynamically adapts study schedules, and sets achievable daily milestones.', stepsLabel: 'Scope', steps: 'Sync deadlines → Auto-schedule → Adaptive reminders', cta: 'Schedule Agent', icon: CalendarDays, tile: 'bg-green-50 dark:bg-green-500/15', iconClass: 'text-green-600', prompt: 'Create an adaptive study schedule with daily milestones and reminders for these deadlines and goals: ' },
 ]
 
 // Sample data until planner / achievements / progress have a backend
@@ -124,6 +125,7 @@ function timeAgo(iso?: string) {
 /* ───────────────────────── component ───────────────────────── */
 
 export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOpenChat, onOpenSettings }: Props) {
+    const router = useRouter()
     const [activeNav, setActiveNav] = useState('home')
     const [collapsed, setCollapsed] = useState(false)
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -445,7 +447,7 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
                                 return (
                                     <button
                                         key={a.title}
-                                        onClick={() => prefill(a.prompt)}
+                                        onClick={() => router.push(`/dashboard/agents/${a.tool}`)}
                                         className="group flex min-h-[200px] w-full flex-col rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-lg hover:shadow-indigo-900/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-white/10 dark:bg-[#13121f] dark:hover:border-violet-500/40"
                                     >
                                         <span className="flex items-start gap-3">

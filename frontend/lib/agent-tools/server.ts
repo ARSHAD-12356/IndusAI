@@ -1,6 +1,11 @@
 // Server-only module: imported by API routes only (holds the OpenRouter key usage).
+import { setDefaultResultOrder } from 'node:dns'
 import { z } from 'zod'
 import type { AgentToolId, DeadlineInput } from './config'
+
+// Some networks publish IPv6 addresses they cannot route (OpenAlex, OpenRouter), which makes Node's
+// fetch hang until "connect timeout". Prefer IPv4 for this server process.
+setDefaultResultOrder('ipv4first')
 
 /* ───────────────────────── LLM ───────────────────────── */
 
@@ -15,29 +20,47 @@ async function callLLM(system: string, user: string, maxTokens: number): Promise
     const key = process.env.OPENROUTER_API_KEY?.trim()
     if (!key) throw new AgentError('AI is not configured: OPENROUTER_API_KEY is missing in frontend/.env.local.', 500)
 
-    const res = await fetch(OPENROUTER_URL, {
-        method: 'POST',
-        headers: {
-            Authorization: `Bearer ${key}`,
-            'Content-Type': 'application/json',
-            'HTTP-Referer': 'https://indusai.app',
-            'X-Title': 'IndusAI Agents',
-        },
-        body: JSON.stringify({
-            model: MODEL,
-            max_tokens: maxTokens,
-            temperature: 0.4,
-            messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-        }),
-        signal: AbortSignal.timeout(110_000),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok || data.error) {
-        const msg = data?.error?.message || `AI service returned ${res.status}`
-        throw new AgentError(`AI service error: ${msg}`, res.status === 429 ? 429 : 502)
+    // The free router picks a model per request; a dropped connection, a busy model (429/5xx) or a very
+    // slow model is retried, which usually lands on a faster one.
+    let lastErr = ''
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            const res = await fetch(OPENROUTER_URL, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${key}`,
+                    'Content-Type': 'application/json',
+                    'HTTP-Referer': 'https://indusai.app',
+                    'X-Title': 'IndusAI Agents',
+                },
+                body: JSON.stringify({
+                    model: MODEL,
+                    max_tokens: maxTokens,
+                    temperature: 0.4,
+                    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+                }),
+                signal: AbortSignal.timeout(75_000),
+            })
+            const data = await res.json().catch(() => ({}))
+            if (res.status === 401 || res.status === 403) throw new AgentError('The AI key was rejected. Check OPENROUTER_API_KEY.', 502)
+            if (!res.ok || data.error) {
+                lastErr = data?.error?.message || `AI service returned ${res.status}`
+                if (res.status === 429 || res.status >= 500 || data.error) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue }
+                throw new AgentError(`AI service error: ${lastErr}`, 502)
+            }
+            const text: string = data?.choices?.[0]?.message?.content ?? ''
+            if (!text.trim()) { lastErr = 'empty reply'; continue }
+            return { text, model: data?.model || MODEL }
+        } catch (e) {
+            if (e instanceof AgentError) throw e
+            lastErr = (e as Error).name === 'TimeoutError' ? 'the model took too long' : (e as Error).message
+            console.warn(`AI call attempt ${attempt + 1} failed: ${lastErr}`)
+        }
     }
-    const text: string = data?.choices?.[0]?.message?.content ?? ''
-    return { text, model: data?.model || MODEL }
+    const network = /fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|socket/i.test(lastErr)
+    throw new AgentError(network
+        ? 'Could not reach the AI service. Check your internet connection and try again.'
+        : `The free AI models are busy right now (${lastErr}). Please try again in a minute.`, 503)
 }
 
 /** Pull the first JSON object out of a model reply, tolerating fences, prose and trailing commas. */
@@ -71,7 +94,7 @@ async function askJson<T>(opts: {
 }): Promise<{ value: T; model: string }> {
     const system = `${opts.system}\n\nRespond with ONE valid JSON object only. No markdown fences, no commentary before or after.`
     let lastErr = 'unknown error'
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
         const { text, model } = await callLLM(
             system,
             attempt === 0 ? opts.user : `${opts.user}\n\nIMPORTANT: your previous reply was not valid JSON for the required shape (${lastErr}). Return only the JSON object.`,
@@ -87,6 +110,21 @@ async function askJson<T>(opts: {
         }
     }
     throw new AgentError('The AI could not produce a complete result. Please try again.', 502)
+}
+
+/** Parse "=== FILE: path ===" + fenced code blocks from a plain-text model reply. */
+export function parseFileBlocks(text: string) {
+    const out: { path: string; language: string; content: string }[] = []
+    const clean = text.replace(/<think>[\s\S]*?<\/think>/gi, '')
+    const re = /===\s*FILE:\s*(.+?)\s*===\s*```([\w+#.-]*)[^\n]*\n([\s\S]*?)```/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(clean))) {
+        const path = m[1].trim().replace(/^[`'"]|[`'"]$/g, '')
+        const ext = path.split('.').pop()?.toLowerCase() || ''
+        const content = m[3].replace(/\s+$/, '') + '\n'
+        if (content.trim()) out.push({ path, language: m[2] || ext, content })
+    }
+    return out.slice(0, 6)
 }
 
 /* ───────────────────────── lenient schema helpers ───────────────────────── */
@@ -145,6 +183,18 @@ function rebuildAbstract(inv: Record<string, number[]> | null | undefined) {
     return words.filter(Boolean).join(' ').slice(0, 900)
 }
 
+async function fetchSearch(url: string): Promise<Response> {
+    let last: unknown
+    for (let i = 0; i < 2; i++) {
+        try { return await fetch(url, { headers: UA, signal: AbortSignal.timeout(20_000) }) } catch (e) {
+            last = e
+            const c = (e as any)?.cause
+            console.warn(`Search request failed (${new URL(url).host}): ${(e as Error).message} ${c?.code || c?.message || ''}`)
+        }
+    }
+    throw last
+}
+
 export async function searchPapers(query: string, count: number, fromYear?: number, toYear?: number): Promise<Paper[]> {
     const filters = ['type:article|review|preprint|book-chapter']
     if (fromYear) filters.push(`from_publication_date:${fromYear}-01-01`)
@@ -157,7 +207,7 @@ export async function searchPapers(query: string, count: number, fromYear?: numb
     })
     if (process.env.OPENALEX_API_KEY) params.set('api_key', process.env.OPENALEX_API_KEY)
     try {
-        const res = await fetch(`https://api.openalex.org/works?${params}`, { headers: UA, signal: AbortSignal.timeout(20_000) })
+        const res = await fetchSearch(`https://api.openalex.org/works?${params}`)
         if (!res.ok) throw new Error(`OpenAlex ${res.status}`)
         const data = await res.json()
         const papers: Paper[] = (data.results || []).map((w: any) => ({
@@ -179,7 +229,8 @@ export async function searchPapers(query: string, count: number, fromYear?: numb
     // Fallback: Crossref (no citation links)
     const cr = new URLSearchParams({ query: query.slice(0, 300), rows: String(Math.min(count, 20)), select: 'DOI,title,author,issued,container-title,is-referenced-by-count,abstract,URL' })
     if (fromYear || toYear) cr.set('filter', [fromYear && `from-pub-date:${fromYear}`, toYear && `until-pub-date:${toYear}`].filter(Boolean).join(','))
-    const res = await fetch(`https://api.crossref.org/works?${cr}`, { headers: UA, signal: AbortSignal.timeout(20_000) })
+    const res = await fetchSearch(`https://api.crossref.org/works?${cr}`)
+        .catch(() => { throw new AgentError('Could not reach the academic search services. Check your internet connection and try again.', 503) })
     if (!res.ok) throw new AgentError('Could not reach the academic search services. Please try again in a minute.', 502)
     const data = await res.json()
     return (data.message?.items || []).map((w: any, i: number) => ({
@@ -286,32 +337,55 @@ export async function runAgentTool(tool: AgentToolId, input: Input): Promise<Run
             req(input, 'subject', 'syllabus')
             const days = intIn(input.days, 1, 30, 7)
             const hours = intIn(input.hoursPerDay, 1, 14, 4)
-            const schema = z.object({
-                overview: str(),
-                plan: arr(z.object({ day: num(), focus: str(), tasks: arr(z.object({ title: str(), minutes: num(45) })) })),
-                notes: arr(z.object({ topic: str(), points: strArr })),
-                flashcards: arr(Flashcard),
-                quiz: arr(Mcq),
-            })
-            const { value, model } = await askJson({
-                system: `You are an expert exam coach for ${LEVEL_TEXT[input.level] || 'a student'}. You create realistic, specific study plans and accurate active-recall material.`,
-                user: `Subject/exam: ${clip(input.subject, 200)}
-Syllabus:
-${clip(input.syllabus, 6000)}
+            const system = `You are an expert exam coach for ${LEVEL_TEXT[input.level] || 'a student'}. You create realistic, specific study plans and accurate active-recall material.`
+            const context = `Subject/exam: ${clip(input.subject, 200)}\nSyllabus:\n${clip(input.syllabus, 6000)}`
+            // two smaller calls in parallel: free models are faster and more reliable on short outputs
+            const [planR, packR] = await Promise.allSettled([
+                askJson({
+                    system,
+                    user: `${context}
 
-Create a ${days}-day plan with about ${hours} study hours per day (task minutes per day should add up to roughly ${hours * 60}). Spread every syllabus topic, keep the last day for revision and a full mock test.
+Create a ${days}-day plan with about ${hours} study hours per day (task minutes per day should add up to roughly ${hours * 60}). Cover every syllabus topic; keep the last day for revision and a full mock test.
 Return JSON:
 {"overview": "2-3 sentence strategy",
- "plan": [{"day": 1, "focus": "theme of the day", "tasks": [{"title": "specific task", "minutes": 60}]}],
- "notes": [{"topic": "syllabus topic", "points": ["key fact/formula/definition", "..."]}],
+ "plan": [{"day": 1, "focus": "theme of the day", "tasks": [{"title": "specific task", "minutes": 60}]}]}
+Give exactly ${days} days with 2-4 tasks each.`,
+                    schema: z.object({
+                        overview: str(),
+                        plan: arr(z.object({ day: num(), focus: str(), tasks: arr(z.object({ title: str(), minutes: num(45) })) })),
+                    }),
+                    maxTokens: 2500,
+                    isUsable: v => v.plan.length > 0,
+                }),
+                askJson({
+                    system,
+                    user: `${context}
+
+Return JSON:
+{"notes": [{"topic": "syllabus topic", "points": ["key fact/formula/definition"]}],
  "flashcards": [{"q": "question", "a": "short answer"}],
- "quiz": [{"question": "...", "options": ["A","B","C","D"], "answer": 0, "explanation": "why", "topic": "topic"}]}
-Give exactly ${days} plan days, 4-6 recall points per topic, 12 flashcards and 8 quiz questions (answer = 0-based index of the correct option).`,
-                schema,
-                maxTokens: 6000,
-                isUsable: v => v.plan.length > 0 && v.flashcards.length > 0,
-            })
-            return { title: clip(input.subject, 80), output: { ...value, quiz: validMcqs(value.quiz) }, model }
+ "quiz": [{"question": "...", "options": ["A","B","C","D"], "answer": 0, "explanation": "one sentence", "topic": "topic"}]}
+Give 3-5 recall points per topic, 10 flashcards and 8 quiz questions (answer = 0-based index of the correct option).`,
+                    schema: z.object({ notes: arr(z.object({ topic: str(), points: strArr })), flashcards: arr(Flashcard), quiz: arr(Mcq) }),
+                    maxTokens: 3500,
+                    isUsable: v => v.flashcards.length > 0 && validMcqs(v.quiz).length > 0,
+                }),
+            ])
+            // keep whatever half succeeded; only fail when both did
+            if (planR.status === 'rejected' && packR.status === 'rejected') throw planR.reason
+            const plan = planR.status === 'fulfilled' ? planR.value : null
+            const pack = packR.status === 'fulfilled' ? packR.value : null
+            const missing = [!plan && 'study plan', !pack && 'notes, flashcards and quiz'].filter(Boolean)
+            return {
+                title: clip(input.subject, 80),
+                output: {
+                    overview: plan?.value.overview || '', plan: plan?.value.plan || [],
+                    notes: pack?.value.notes || [], flashcards: pack?.value.flashcards || [],
+                    quiz: pack ? validMcqs(pack.value.quiz) : [],
+                    ...(missing.length ? { partial: `The AI could not finish the ${missing.join(' or ')} this time. Use "New run" to try again.` } : {}),
+                },
+                model: (plan || pack)!.model,
+            }
         }
 
         case 'tutor': {
@@ -508,48 +582,53 @@ Write exactly ${count} questions with 4 options each, answer = 0-based index of 
         case 'code': {
             req(input, 'stack', 'requirements')
             const debug = input.mode === 'debug'
-            const schema = z.object({
-                summary: str(),
-                requirements: strArr,
-                architecture: arr(z.object({ name: str(), responsibility: str() })),
-                files: arr(z.object({ path: str(), language: str(), content: str() })),
-                tests: arr(z.object({ name: str(), description: str() })),
-                runSteps: strArr,
-                debug: z.preprocess(v => v ?? null, z.object({ rootCause: str(), fix: str(), explanation: str() }).nullable()),
-            })
-            const { value, model } = await askJson({
-                system: 'You are a senior software engineer and teacher. You write correct, runnable, well-commented code and explain it simply. Code goes inside JSON strings with \\n for newlines.',
-                user: debug
-                    ? `Stack: ${clip(input.stack, 200)}
-Problem description: ${clip(input.requirements, 2000)}
-Code / error:
-${clip(input.code, 8000) || '(no code given)'}
+            const brief = debug
+                ? `Stack: ${clip(input.stack, 200)}\nProblem description: ${clip(input.requirements, 2000)}\nCode / error:\n${clip(input.code, 8000) || '(no code given)'}`
+                : `Stack: ${clip(input.stack, 200)}\nBuild this project: ${clip(input.requirements, 3000)}`
+            const system = 'You are a senior software engineer and teacher. You write correct, runnable, well-commented code and explain it simply.'
+            // 1) plan as JSON (no code inside, so it stays valid)
+            const plan = await askJson({
+                system,
+                user: `${brief}
 
 Return JSON:
-{"summary": "what was wrong in one sentence",
- "requirements": ["what the code is supposed to do"],
- "architecture": [{"name": "part of the code", "responsibility": "what it does"}],
- "files": [{"path": "fixed file name", "language": "python", "content": "full corrected code"}],
- "tests": [{"name": "test case", "description": "input → expected output"}],
- "runSteps": ["how to run and verify the fix"],
- "debug": {"rootCause": "...", "fix": "what changed", "explanation": "why it works, for a student"}}`
-                    : `Stack: ${clip(input.stack, 200)}
-Build this project: ${clip(input.requirements, 3000)}
-
-Return JSON:
-{"summary": "one paragraph overview",
+{"summary": "${debug ? 'what was wrong, in one sentence' : 'one paragraph overview'}",
  "requirements": ["functional requirement"],
  "architecture": [{"name": "module/component", "responsibility": "..."}],
- "files": [{"path": "relative/file/path", "language": "python", "content": "complete runnable file content"}],
+ "files": ["relative/path.ext"],
  "tests": [{"name": "test case", "description": "input → expected output"}],
  "runSteps": ["exact command or step to run it"],
- "debug": null}
-Keep it to at most 5 files; include a README.md file and one test file; the code must be complete, not pseudocode.`,
-                schema,
-                maxTokens: 8000,
-                isUsable: v => v.files.some(f => f.content.trim().length > 20),
+ "debug": ${debug ? '{"rootCause": "...", "fix": "what changed", "explanation": "why it works, for a student"}' : 'null'}}
+${debug ? 'List the corrected file(s) in "files".' : 'Plan at most 4 files including README.md and one test file.'}`,
+                schema: z.object({
+                    summary: str(), requirements: strArr,
+                    architecture: arr(z.object({ name: str(), responsibility: str() })),
+                    files: strArr,
+                    tests: arr(z.object({ name: str(), description: str() })),
+                    runSteps: strArr,
+                    debug: z.preprocess(v => (v && typeof v === 'object' ? v : null), z.object({ rootCause: str(), fix: str(), explanation: str() }).nullable()),
+                }),
+                maxTokens: 2000,
+                isUsable: v => v.files.length > 0,
             })
-            return { title: clip(input.requirements, 70), output: { ...value, mode: debug ? 'debug' : 'build' }, model }
+            // 2) code as plain text blocks, parsed by file markers
+            const wanted = plan.value.files.slice(0, 4)
+            let files: { path: string; language: string; content: string }[] = []
+            for (let attempt = 0; attempt < 2 && files.length === 0; attempt++) {
+                const { text } = await callLLM(system, `${brief}
+
+Plan: ${plan.value.summary}
+Write the complete content of these files: ${wanted.join(', ')}.
+Output each file exactly like this and nothing else:
+=== FILE: path/to/file.ext ===
+\`\`\`language
+full file content
+\`\`\`
+The code must be complete and runnable, not pseudocode.`, 6000)
+                files = parseFileBlocks(text)
+            }
+            if (!files.length) throw new AgentError('The AI could not write the code this time. Please try again.', 502)
+            return { title: clip(input.requirements, 70), output: { ...plan.value, files, mode: debug ? 'debug' : 'build' }, model: plan.model }
         }
 
         case 'schedule': {
