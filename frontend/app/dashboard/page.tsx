@@ -51,6 +51,10 @@ export default function Dashboard() {
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [activeMode, setActiveMode] = useState<'normal' | 'thinking' | 'research'>('normal')
     const [workspaceMode, setWorkspaceMode] = useState<'agent' | 'chat'>('chat')
+    // ?mode=agent (used by the agent tool pages' back link) opens Agent Mode directly
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get('mode') === 'agent') setWorkspaceMode('agent')
+    }, [])
     // Set when Agent Mode hands a task to Chat Mode; sent once the message state has updated
     const [pendingAgentTask, setPendingAgentTask] = useState(false)
     const [chatSearchQuery, setChatSearchQuery] = useState('')
