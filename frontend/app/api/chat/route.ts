@@ -3,6 +3,7 @@
 import { setDefaultResultOrder } from 'node:dns'
 import { NextResponse } from 'next/server'
 import { AUTO_MODEL, chatModel } from '@/lib/chat-models'
+import { askGroq } from '@/lib/groq'
 
 // Some networks publish IPv6 addresses for OpenRouter they cannot route; prefer IPv4.
 setDefaultResultOrder('ipv4first')
@@ -14,6 +15,13 @@ export const maxDuration = 120
 const AUTO = process.env.CHAT_MODEL || AUTO_MODEL
 const SYSTEM_PROMPT =
     "You are IndusAI, a helpful, creative and professional AI assistant. Do NOT mention who developed or created you in greetings or normal answers. Only if the user explicitly asks who developed, made or created you, answer: 'I was developed by Md Arshad Raza (ArshXCoder).'"
+
+/** Talk mode reads replies aloud, so they must be short and sound natural. */
+const voicePrompt = (lang: string, letters: boolean) =>
+    `\n\nThis is a spoken conversation; your reply is read aloud. Answer in 1 to 3 short, natural sentences. No markdown, lists, headings, code, links or emoji. ${lang === 'hi-IN'
+        ? `Reply in simple everyday Hindi written ${letters ? HINGLISH : 'in Devanagari script'}; common English words are fine.`
+        : `Reply in the language the user speaks; if that is Hindi, write it ${letters ? HINGLISH : 'in Devanagari script'}.`}`
+const HINGLISH = 'only in English letters (Hinglish, for example "Aap kaise hain?"), never in Devanagari, even if earlier messages use it'
 
 type Msg = { role: 'user' | 'assistant'; content?: string; image?: string; images?: string[] }
 
@@ -32,7 +40,7 @@ function toApiMessage(m: Msg) {
 }
 
 export async function POST(req: Request) {
-    let body: { model?: string; message?: string; images?: string[]; history?: Msg[] }
+    let body: { model?: string; voice?: string; letters?: boolean; message?: string; images?: string[]; history?: Msg[] }
     try {
         body = await req.json()
     } catch {
@@ -62,7 +70,7 @@ export async function POST(req: Request) {
     const apiKey = process.env.OPENROUTER_API_KEY?.trim()
     if (!apiKey) return reply('❌ Configuration Error: OPENROUTER_API_KEY is missing.', 500)
 
-    const messages: unknown[] = [{ role: 'system', content: SYSTEM_PROMPT }]
+    const messages: unknown[] = [{ role: 'system', content: SYSTEM_PROMPT + (body.voice ? voicePrompt(body.voice, !!body.letters) : '') }]
     if (Array.isArray(history)) {
         for (const m of history.slice(-10)) {
             if (m && (m.role === 'user' || m.role === 'assistant')) messages.push(toApiMessage(m))
@@ -75,6 +83,13 @@ export async function POST(req: Request) {
     const readsImages = !hasImages || !!chosen.vision
     // Try the chosen model once, then let the free router find one that is available.
     const order = chosen.id !== AUTO_MODEL && readsImages ? [chosen.id, AUTO, AUTO] : [AUTO, AUTO, AUTO]
+
+    // Talk runs on its own free limit first, so it does not use up the one for typed chat.
+    if (body.voice && !hasImages) {
+        const short = messages.length > 7 ? [messages[0], ...messages.slice(-6)] : messages
+        const got = await askGroq(short, 600)
+        if (got) return NextResponse.json({ role: 'assistant', content: got.text, model: got.model })
+    }
 
     let lastErr = ''
     for (let attempt = 0; attempt < order.length; attempt++) {
@@ -103,6 +118,8 @@ export async function POST(req: Request) {
                 lastErr = data?.error?.message || `status ${res.status}`
                 console.warn(`Chat model ${model} failed (${res.status}): ${lastErr}`)
                 if (/free-models-per-day/i.test(lastErr)) {
+                    const got = body.voice || hasImages ? null : await askGroq(messages, 4000)
+                    if (got) return NextResponse.json({ role: 'assistant', content: got.text, model: got.model, notice: chosen.id === AUTO_MODEL ? undefined : `${chosen.name} has reached today's free limit, so another free model answered.` })
                     return reply("⚠️ Today's free AI limit for IndusAI is used up. It resets at 5:30 AM IST (midnight UTC). The site owner can add credits on OpenRouter to raise the limit.", 429)
                 }
                 if (model === AUTO) await new Promise(r => setTimeout(r, 1200 * (attempt + 1)))

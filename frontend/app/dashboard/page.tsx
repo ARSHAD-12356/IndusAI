@@ -1,7 +1,10 @@
 'use client'
 
 import { useChatModel } from '@/components/chat/ModelPicker'
-import { useState, useEffect, useRef } from 'react'
+import { TalkMode } from '@/components/chat/TalkMode'
+import { pickVoice, quickReply, savedVoice } from '@/lib/speech'
+import type { OnTurn } from '@/components/chat/useTalk'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import {
     Plus, Search, Image as ImageIcon, LayoutGrid, Brain, Code,
@@ -52,6 +55,8 @@ export default function Dashboard() {
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [activeMode, setActiveMode] = useState<'normal' | 'thinking' | 'research'>('normal')
     const [chatModelId, setChatModelId] = useChatModel()
+    const [isTalking, setIsTalking] = useState(false)
+    const closeTalk = useCallback(() => setIsTalking(false), [])
     const [modelNotice, setModelNotice] = useState('') // set when another model had to answer
     const [workspaceMode, setWorkspaceMode] = useState<'agent' | 'chat'>('chat')
     // ?mode=agent (used by the agent tool pages' back link) opens Agent Mode directly
@@ -347,28 +352,10 @@ export default function Dashboard() {
         window.speechSynthesis.cancel()
         const utterance = new SpeechSynthesisUtterance(text)
         
-        // Better female voice selection logic
-        const voices = window.speechSynthesis.getVoices()
-        const femaleVoice = voices.find(v => 
-            v.name.toLowerCase().includes('female') || 
-            v.name.toLowerCase().includes('woman') ||
-            v.name.toLowerCase().includes('zira') || 
-            v.name.toLowerCase().includes('samantha') ||
-            v.name.toLowerCase().includes('google uk english female') ||
-            v.name.toLowerCase().includes('microsoft zira') ||
-            v.name.toLowerCase().includes('natural') // Often high quality female
-        )
-        
-        if (femaleVoice) {
-            utterance.voice = femaleVoice
-        } else {
-            // Fallback: try to find any voice that isn't the first default if it sounds male
-            const fallback = voices.find(v => v.lang.startsWith('en') && v !== voices[0])
-            if (fallback) utterance.voice = fallback
-        }
-        
-        utterance.rate = 1.0
-        utterance.pitch = 1.1 // Slightly higher pitch for a more feminine tone
+        // the same voice the person chose in talk mode
+        const { voice, pitch } = pickVoice(/[\u0900-\u097F]/.test(text) ? 'hi-IN' : 'en-IN', savedVoice())
+        if (voice) utterance.voice = voice
+        utterance.pitch = pitch
         
         utterance.onend = () => setIsReadingAloud(null)
         utterance.onerror = () => setIsReadingAloud(null)
@@ -588,6 +575,42 @@ export default function Dashboard() {
         }
     }
 
+    /** One spoken turn: ask the chosen model, then add both sides to the open chat (a new one if needed). */
+    const handleTalkTurn: OnTurn = async (text, { lang, letters }, signal) => {
+        const quick = quickReply(text, lang === 'hi-IN', letters)
+        const res = quick ? Response.json({ content: quick }) : await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: chatModelId, message: text, history: messages, voice: lang, letters }),
+            signal,
+        }).catch(e => { throw signal.aborted ? e : new Error('No internet connection. Check it, then try again.') })
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data?.content) throw new Error(String(data?.content || 'No answer came back. Try again.').replace(/^[^\p{L}]+/u, ''))
+        setModelNotice(data.notice || '')
+
+        const next = [...messages, { role: 'user' as const, content: text }, { role: 'assistant' as const, content: data.content as string }]
+        setMessages(next)
+        setHasStarted(true)
+        const save = async () => {
+            let chatId = activeChat?._id
+            if (!chatId) {
+                const created = await (await fetch('/api/chats', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId: user.id, name: text.length > 30 ? text.slice(0, 30).trimEnd() + '…' : text }),
+                })).json()
+                if (!created.chat) return
+                chatId = created.chat._id
+                setChats(prev => [created.chat, ...prev])
+                setActiveChat(created.chat)
+            }
+            await fetch(`/api/chats/${chatId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next }) })
+        }
+        // finish saving before the next turn, so a second chat is never created; a failed save must not stop the talk
+        await save().catch(err => console.error('Failed to save spoken turn:', err))
+        return data.content as string
+    }
+
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
@@ -798,6 +821,7 @@ export default function Dashboard() {
         onCreateImage: () => setMessage('Create an image of '),
         model: chatModelId,
         onModelChange: (id: string) => { setChatModelId(id); setModelNotice('') },
+        onTalk: () => setIsTalking(true),
     }
 
     // Professions (or business types) that already have their own Agent Mode dashboard
@@ -807,6 +831,8 @@ export default function Dashboard() {
 
     return (
         <div className="flex h-screen bg-background text-foreground overflow-hidden font-sans">
+
+            {isTalking && <TalkMode onTurn={handleTalkTurn} onClose={closeTalk} />}
 
             {/* ─── Hidden File Input ─── */}
             <input 

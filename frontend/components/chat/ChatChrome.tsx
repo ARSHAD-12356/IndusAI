@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-    Plus, Mic, ArrowUp, X, Paperclip, ImageIcon, Lightbulb, Telescope, Brain,
+    Plus, Mic, ArrowUp, X, Paperclip, ImageIcon, Lightbulb, Telescope, Brain, AudioLines,
 } from 'lucide-react'
 import { LogoMark } from '@/components/brand/Logo'
+import { createRecognizer, unlockSpeech } from '@/lib/speech'
 import { ModelPicker } from './ModelPicker'
 
 const ease = [0.16, 1, 0.3, 1] as const
@@ -79,6 +80,7 @@ type ComposerProps = {
     onCreateImage: () => void
     model: string
     onModelChange: (id: string) => void
+    onTalk: () => void
     placeholder?: string
     autoFocus?: boolean
     size?: 'hero' | 'dock'
@@ -89,6 +91,23 @@ export function ChatComposer(p: ComposerProps) {
     const ref = useRef<HTMLTextAreaElement>(null)
     const canSend = p.value.trim().length > 0 || p.images.length > 0
     const hero = p.size === 'hero'
+
+    // the microphone types what you say into the box; Talk holds a spoken conversation
+    const dictation = useRef<any>(null)
+    const [dictating, setDictating] = useState(false)
+    useEffect(() => () => dictation.current?.abort(), [])
+    const dictate = () => {
+        if (dictation.current) { dictation.current.stop(); return }
+        const rec = createRecognizer(localStorage.getItem('talkLang') === 'hi-IN' ? 'hi-IN' : 'en-IN')
+        if (!rec) { window.alert('Voice typing needs Chrome, Edge or Safari.'); return }
+        const before = p.value ? p.value.trimEnd() + ' ' : ''
+        rec.onresult = (e: any) => p.onChange(before + Array.from(e.results as ArrayLike<any>).map(r => r[0].transcript).join(''))
+        rec.onerror = (e: any) => { if (e.error === 'not-allowed') window.alert('Microphone access is blocked. Allow it in your browser’s site settings.') }
+        rec.onend = () => { dictation.current = null; setDictating(false) }
+        dictation.current = rec
+        setDictating(true)
+        rec.start()
+    }
 
     // grow with the text, up to a limit
     useEffect(() => {
@@ -192,9 +211,15 @@ export function ChatComposer(p: ComposerProps) {
                     />
 
                     <ModelPicker value={p.model} onChange={p.onModelChange} below={hero} />
-                    <button className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10" aria-label="Voice input">
+                    <button type="button" onClick={dictate} aria-pressed={dictating} title="Type with your voice" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors ${dictating ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400' : 'text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10'}`} aria-label="Type with your voice">
                         <Mic size={20} />
                     </button>
+                    {!canSend && (
+                        <button type="button" onClick={() => { dictation.current?.abort(); unlockSpeech(); p.onTalk() }} title="Talk with IndusAI" aria-label="Talk with IndusAI" className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#0a2147] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#12336b] sm:px-4 dark:bg-[#7ef0de] dark:text-[#061226] dark:hover:bg-[#a5f6e9]">
+                            <AudioLines size={19} />
+                            <span className="hidden sm:inline">Talk</span>
+                        </button>
+                    )}
                     <AnimatePresence initial={false}>
                         {canSend && (
                             <motion.button
