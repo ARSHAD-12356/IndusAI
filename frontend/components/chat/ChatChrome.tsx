@@ -6,6 +6,7 @@ import {
     Plus, Mic, ArrowUp, X, Paperclip, ImageIcon, Lightbulb, Telescope, Brain,
 } from 'lucide-react'
 import { LogoMark } from '@/components/brand/Logo'
+import { ModelPicker } from './ModelPicker'
 
 const ease = [0.16, 1, 0.3, 1] as const
 
@@ -76,6 +77,8 @@ type ComposerProps = {
     onMenuOpenChange: (open: boolean) => void
     onAttach: () => void
     onCreateImage: () => void
+    model: string
+    onModelChange: (id: string) => void
     placeholder?: string
     autoFocus?: boolean
     size?: 'hero' | 'dock'
@@ -103,7 +106,7 @@ export function ChatComposer(p: ComposerProps) {
         <motion.div
             layoutId="chat-composer"
             transition={{ layout: { type: 'spring', stiffness: 210, damping: 30 } }}
-            className="group/composer relative w-full"
+            className="group/composer relative z-20 w-full"
         >
             {/* soft focus glow */}
             <div className="pointer-events-none absolute -inset-[1.5px] rounded-[30px] bg-gradient-to-r from-[#4285f4] via-[#9b72cb] to-[#d96570] opacity-0 blur-[2px] transition-opacity duration-500 group-focus-within/composer:opacity-60" />
@@ -188,6 +191,7 @@ export function ChatComposer(p: ComposerProps) {
                         className={`min-w-0 flex-1 resize-none bg-transparent py-[11px] leading-6 text-foreground outline-none placeholder:text-muted-foreground/80 ${hero ? 'text-[17px]' : 'text-[15.5px]'}`}
                     />
 
+                    <ModelPicker value={p.model} onChange={p.onModelChange} below={hero} />
                     <button className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10" aria-label="Voice input">
                         <Mic size={20} />
                     </button>

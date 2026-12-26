@@ -34,7 +34,7 @@ export function PromoBar() {
             {/* Center Content */}
             <div className="flex items-center gap-2 sm:gap-3 text-white text-[11px] sm:text-xs md:text-sm font-medium w-full sm:w-auto justify-center pr-8 sm:pr-0">
               <span className="truncate">
-                🚀 Upgrade to IndusAI Pro — Unlock unlimited AI power
+                🚀 Upgrade to IndusAI Pro — 50 chats a day and 150 agent runs a month for ₹199
               </span>
               <button 
                 onClick={scrollToPricing}

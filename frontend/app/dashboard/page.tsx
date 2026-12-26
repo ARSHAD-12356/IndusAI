@@ -1,5 +1,6 @@
 'use client'
 
+import { useChatModel } from '@/components/chat/ModelPicker'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -50,6 +51,8 @@ export default function Dashboard() {
     const [activeDropdownId, setActiveDropdownId] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [activeMode, setActiveMode] = useState<'normal' | 'thinking' | 'research'>('normal')
+    const [chatModelId, setChatModelId] = useChatModel()
+    const [modelNotice, setModelNotice] = useState('') // set when another model had to answer
     const [workspaceMode, setWorkspaceMode] = useState<'agent' | 'chat'>('chat')
     // ?mode=agent (used by the agent tool pages' back link) opens Agent Mode directly
     useEffect(() => {
@@ -136,6 +139,7 @@ export default function Dashboard() {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ 
+                        model: chatModelId,
                         message: userMsg.content, 
                         images: userMsg.images,
                         history: messages.slice(0, userMsgIdx) // Send history before this prompt
@@ -149,6 +153,7 @@ export default function Dashboard() {
             }
 
             const data = await response.json();
+            setModelNotice(data.notice || '')
             const newContent = data.content || "No response received.";
 
             setMessages(prev => {
@@ -214,6 +219,7 @@ export default function Dashboard() {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ 
+                        model: chatModelId,
                         message: editMsgText, 
                         images: updated[idx].images,
                         history: updated.slice(0, idx) 
@@ -227,6 +233,7 @@ export default function Dashboard() {
             }
 
             const data = await response.json();
+            setModelNotice(data.notice || '')
             const aiResponse = { 
                 role: 'assistant' as const, 
                 content: data.content || "No response received." 
@@ -525,6 +532,7 @@ export default function Dashboard() {
                             "Content-Type": "application/json",
                         },
                         body: JSON.stringify({ 
+                            model: chatModelId,
                             message: userMsg, 
                             images: currentPastedImages,
                             history: currentMessages // Send previous messages as history
@@ -537,6 +545,7 @@ export default function Dashboard() {
                 if (!response.ok && !data?.content) {
                     throw new Error(`API returned ${response.status}: ${data?.error || 'no details'}`)
                 }
+                setModelNotice(data?.notice || '')
                 responseText = data?.content || "No response received."
             }
 
@@ -787,6 +796,8 @@ export default function Dashboard() {
         onMenuOpenChange: setIsPlusMenuOpen,
         onAttach: () => fileInputRef.current?.click(),
         onCreateImage: () => setMessage('Create an image of '),
+        model: chatModelId,
+        onModelChange: (id: string) => { setChatModelId(id); setModelNotice('') },
     }
 
     // Professions (or business types) that already have their own Agent Mode dashboard
@@ -1263,13 +1274,19 @@ export default function Dashboard() {
                         >
                             <Menu size={20} />
                         </button>
-                        <div className="flex items-center gap-2 group cursor-pointer hover:bg-accent px-2.5 py-1.5 rounded-lg transition-colors">
-                            <Logo size={30} className="[&>span:last-child]:text-lg max-sm:[&>span:last-child]:hidden" />
-                            <ChevronDown size={14} className="text-muted-foreground group-hover:text-foreground transition-colors hidden sm:block" />
-                        </div>
+                        <Logo size={30} className="[&>span:last-child]:text-lg max-sm:[&>span:last-child]:hidden" />
                     </div>
 
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-2 sm:gap-3">
+                        <button
+                            onClick={() => router.push('/upgrade')}
+                            title="Upgrade to Pro"
+                            aria-label="Upgrade to Pro"
+                            className="flex h-9 items-center gap-1.5 rounded-full bg-[#d3e3fd] px-2.5 text-sm font-semibold text-[#0b57d0] transition-colors hover:bg-[#c2d7fb] sm:px-4 dark:bg-[#1f3760] dark:text-[#a8c7fa] dark:hover:bg-[#28467a]"
+                        >
+                            <Sparkles size={15} />
+                            <span className="hidden sm:inline">Upgrade</span>
+                        </button>
                         {/* Search Bar Toggle & Input */}
                         {hasStarted && (
                             <div className="relative">
@@ -1318,7 +1335,7 @@ export default function Dashboard() {
                                 ) : (
                                     <button
                                         onClick={() => setIsSearchOpen(true)}
-                                        className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                                        className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                                     >
                                         <Search size={16} />
                                     </button>
@@ -1612,7 +1629,7 @@ export default function Dashboard() {
                             <div className="shrink-0 px-3 pb-2 pt-1 sm:px-4">
                                 <div className="mx-auto w-full max-w-3xl">
                                     <ChatComposer {...composerProps} size="dock" autoFocus />
-                                    <p className="mt-2 text-center text-[11.5px] text-muted-foreground/80">IndusAI can make mistakes, so double-check it.</p>
+                                    <p className="mt-2 text-center text-[11.5px] text-muted-foreground/80">{modelNotice || 'IndusAI can make mistakes, so double-check it.'}</p>
                                 </div>
                             </div>
                         </>

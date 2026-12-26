@@ -1,5 +1,6 @@
 "use client"
 
+import { PLANS, YEARLY_SAVING, inr } from '@/lib/plans'
 import React, { useState, useEffect } from 'react'
 import { X, Sparkles, PencilLine, User, Settings, Brain, Trash2, Check, ExternalLink, MessageSquare, Pencil } from 'lucide-react'
 
@@ -133,13 +134,20 @@ export function SettingsModal({ isOpen, onClose, activeTab, setActiveTab, user, 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="border border-white/10 rounded-2xl p-6 bg-white/5 text-left">
                                         <h4 className="text-xl font-semibold text-white mb-2">Free</h4>
-                                        <div className="text-3xl font-bold text-white mb-6">$0<span className="text-sm font-normal text-gray-400">/month</span></div>
+                                        <div className="text-3xl font-bold text-white mb-6">{inr(PLANS[0].monthly)}<span className="text-sm font-normal text-gray-400">/month</span></div>
                                         <button className="w-full py-2.5 rounded-lg bg-white/10 text-white font-medium cursor-default" disabled>Current Plan</button>
+                                        <ul className="mt-5 space-y-2.5">
+                                            {PLANS[0].features.map(f => <li key={f} className="flex items-start gap-2.5 text-sm text-gray-300"><Check size={15} className="mt-0.5 shrink-0 text-emerald-400" />{f}</li>)}
+                                        </ul>
                                     </div>
                                     <div className="border border-purple-500/50 rounded-2xl p-6 bg-gradient-to-b from-purple-500/10 to-transparent relative text-left">
                                         <h4 className="text-xl font-semibold text-white mb-2">Pro</h4>
-                                        <div className="text-3xl font-bold text-white mb-6">$20<span className="text-sm font-normal text-gray-400">/month</span></div>
-                                        <button onClick={() => alert("Coming soon!")} className="w-full py-2.5 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 text-white font-medium hover:opacity-90">Upgrade</button>
+                                        <div className="text-3xl font-bold text-white">{inr(PLANS[1].monthly)}<span className="text-sm font-normal text-gray-400">/month</span></div>
+                                        <p className="mb-4 mt-1 text-xs text-gray-400">or {inr(PLANS[1].yearly)}/year (save {YEARLY_SAVING}%)</p>
+                                        <button onClick={() => { window.location.href = '/upgrade' }} className="w-full py-2.5 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 text-white font-medium hover:opacity-90">Upgrade</button>
+                                        <ul className="mt-5 space-y-2.5">
+                                            {PLANS[1].features.map(f => <li key={f} className="flex items-start gap-2.5 text-sm text-gray-300"><Check size={15} className="mt-0.5 shrink-0 text-emerald-400" />{f}</li>)}
+                                        </ul>
                                     </div>
                                 </div>
                             </div>

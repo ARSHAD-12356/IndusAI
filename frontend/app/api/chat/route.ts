@@ -2,6 +2,7 @@
 // so Chat Mode works on Vercel and locally without running a separate server.
 import { setDefaultResultOrder } from 'node:dns'
 import { NextResponse } from 'next/server'
+import { AUTO_MODEL, chatModel } from '@/lib/chat-models'
 
 // Some networks publish IPv6 addresses for OpenRouter they cannot route; prefer IPv4.
 setDefaultResultOrder('ipv4first')
@@ -9,7 +10,8 @@ setDefaultResultOrder('ipv4first')
 export const runtime = 'nodejs'
 export const maxDuration = 120
 
-const MODEL = process.env.CHAT_MODEL || 'openrouter/free'
+/** What "Auto" runs on. */
+const AUTO = process.env.CHAT_MODEL || AUTO_MODEL
 const SYSTEM_PROMPT =
     "You are IndusAI, a helpful, creative and professional AI assistant. Do NOT mention who developed or created you in greetings or normal answers. Only if the user explicitly asks who developed, made or created you, answer: 'I was developed by Md Arshad Raza (ArshXCoder).'"
 
@@ -30,7 +32,7 @@ function toApiMessage(m: Msg) {
 }
 
 export async function POST(req: Request) {
-    let body: { message?: string; images?: string[]; history?: Msg[] }
+    let body: { model?: string; message?: string; images?: string[]; history?: Msg[] }
     try {
         body = await req.json()
     } catch {
@@ -40,6 +42,11 @@ export async function POST(req: Request) {
     if (!message && !images?.length && !history?.length) {
         return NextResponse.json({ error: 'Message, images or history is required' }, { status: 400 })
     }
+
+    const chosen = chatModel(body.model ?? AUTO_MODEL)
+    if (!chosen) return NextResponse.json({ error: 'Unknown model' }, { status: 400 })
+    // no paid plans are active yet, so paid models are never called
+    if (chosen.paid) return reply(`${chosen.name} is part of the Pro plan. Open the Upgrade page to get it, or choose a free model.`, 402)
 
     const lower = message.toLowerCase().trim()
     if (['who are you', 'who are you?', 'tell me about yourself'].includes(lower)) {
@@ -64,41 +71,52 @@ export async function POST(req: Request) {
     if (images?.length) messages.push(toApiMessage({ role: 'user', content: message || 'Analyze these images', images }))
     else if (message) messages.push({ role: 'user', content: message })
 
-    // The free router picks a model per request: retry dropped connections, busy models and empty replies.
+    const hasImages = !!images?.length || !!history?.slice(-10).some(m => m?.image || m?.images?.length)
+    const readsImages = !hasImages || !!chosen.vision
+    // Try the chosen model once, then let the free router find one that is available.
+    const order = chosen.id !== AUTO_MODEL && readsImages ? [chosen.id, AUTO, AUTO] : [AUTO, AUTO, AUTO]
+
     let lastErr = ''
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < order.length; attempt++) {
+        const model = order[attempt]
+        const ask = (reasoning: object) => fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${apiKey}`,
+                'HTTP-Referer': 'https://indusgpt.vercel.app',
+                'X-Title': 'IndusAI',
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ model, messages, reasoning }),
+            signal: AbortSignal.timeout(model === chosen.id && model !== AUTO ? 45_000 : 35_000),
+        })
         try {
-            const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${apiKey}`,
-                    'HTTP-Referer': 'https://indusgpt.vercel.app',
-                    'X-Title': 'IndusAI',
-                    'Content-Type': 'application/json',
-                },
-                // without this, free "thinking" models can spend the whole budget reasoning and reply empty
-                body: JSON.stringify({ model: MODEL, messages, reasoning: { enabled: false } }),
-                signal: AbortSignal.timeout(60_000),
-            })
-            const data = await res.json().catch(() => ({}))
+            // without this, free "thinking" models can spend the whole budget reasoning and reply empty
+            let res = await ask({ enabled: false })
+            let data = await res.json().catch(() => ({}))
+            if (res.status === 400 && /reasoning is mandatory/i.test(data?.error?.message || '')) {
+                res = await ask({ effort: 'low', exclude: true })
+                data = await res.json().catch(() => ({}))
+            }
             if (res.status === 401 || res.status === 403) return reply('⚠️ The AI key was rejected. Check OPENROUTER_API_KEY.', 502)
             if (!res.ok || data.error) {
                 lastErr = data?.error?.message || `status ${res.status}`
+                console.warn(`Chat model ${model} failed (${res.status}): ${lastErr}`)
                 if (/free-models-per-day/i.test(lastErr)) {
                     return reply("⚠️ Today's free AI limit for IndusAI is used up. It resets at 5:30 AM IST (midnight UTC). The site owner can add credits on OpenRouter to raise the limit.", 429)
                 }
-                if (res.status === 429 || res.status >= 500 || data.error) {
-                    await new Promise(r => setTimeout(r, 1200 * (attempt + 1)))
-                    continue
-                }
-                return reply(`⚠️ OpenRouter Error (${res.status}): ${lastErr}`, res.status)
+                if (model === AUTO) await new Promise(r => setTimeout(r, 1200 * (attempt + 1)))
+                continue
             }
             const text: string = data?.choices?.[0]?.message?.content ?? ''
             if (!text.trim()) { lastErr = 'empty reply'; continue }
-            return reply(text)
+            const notice = chosen.id === AUTO_MODEL || model === chosen.id ? undefined
+                : readsImages ? `${chosen.name} is busy right now, so another free model answered.`
+                    : `${chosen.name} cannot read images, so another free model answered.`
+            return NextResponse.json({ role: 'assistant', content: text, model: data.model || model, notice })
         } catch (e) {
             lastErr = (e as Error).name === 'TimeoutError' ? 'the model took too long' : (e as Error).message
-            console.warn(`Chat attempt ${attempt + 1} failed: ${lastErr}`)
+            console.warn(`Chat attempt ${attempt + 1} (${model}) failed: ${lastErr}`)
         }
     }
     const network = /fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|socket/i.test(lastErr)
