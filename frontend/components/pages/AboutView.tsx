@@ -149,7 +149,7 @@ export function AboutView() {
                         return (
                             <span key={a.slug} className="inline-flex animate-float items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-slate-200" style={{ animationDelay: `${i * 0.4}s` }}>
                                 <span className={`flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br ${a.gradient} text-white`}><Icon size={12} /></span>
-                                {a.label.replace(' Agent', 's')}
+                                {a.slug === 'business' ? 'Businesses' : a.label.replace(' Agent', 's')}
                             </span>
                         )
                     })}

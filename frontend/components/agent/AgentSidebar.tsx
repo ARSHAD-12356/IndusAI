@@ -1,31 +1,16 @@
 'use client'
 
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useTheme } from 'next-themes'
-import {
-    House, Bot, BookOpenCheck, ClipboardList, CodeXml, CalendarDays, MessageCircle, Search, ChevronDown, PenLine,
-    Settings, ArrowRight, PanelLeftClose, PanelLeft, Zap, Target, X, Moon, Sun,
-} from 'lucide-react'
+import { House, MessageCircle, ChevronDown, Settings, ArrowRight, PanelLeftClose, PanelLeft, Zap, X, Moon, Sun } from 'lucide-react'
 import { LogoMark } from '@/components/brand/Logo'
-import { AGENT_TOOL_IDS, AGENT_TOOLS, type AgentToolId } from '@/lib/agent-tools/config'
+import { AGENT_TOOLS, type AgentToolId } from '@/lib/agent-tools/config'
+import { workspaceFor } from '@/lib/agent-tools/workspaces'
 import { professionLabel } from '@/lib/professions'
 import { AGENT_RESET } from './useAgentStats'
+import { navFor, type NavIcon } from './agentNav'
 import type { AgentStats } from '@/lib/agent-tools/stats'
-
-export type NavIcon = ComponentType<{ size?: number; className?: string; strokeWidth?: number }>
-
-/** Sidebar name, icon and tint of every student agent. Typed as a full Record so no agent can be left out. */
-export const AGENT_NAV: Record<AgentToolId, { label: string; icon: NavIcon; tile: string; iconClass: string }> = {
-    'exam-prep': { label: 'Exam Prep', icon: BookOpenCheck, tile: 'bg-violet-50 dark:bg-violet-500/15', iconClass: 'text-violet-500' },
-    tutor: { label: 'Step-by-Step Tutor', icon: Bot, tile: 'bg-emerald-50 dark:bg-emerald-500/15', iconClass: 'text-emerald-500' },
-    research: { label: 'Research & Assignment', icon: PenLine, tile: 'bg-blue-50 dark:bg-blue-500/15', iconClass: 'text-blue-500' },
-    literature: { label: 'Thesis & Literature', icon: Search, tile: 'bg-fuchsia-50 dark:bg-fuchsia-500/15', iconClass: 'text-fuchsia-500' },
-    notes: { label: 'Smart Notes', icon: ClipboardList, tile: 'bg-amber-50 dark:bg-amber-500/15', iconClass: 'text-amber-500' },
-    'mock-exam': { label: 'Mock Exams', icon: Target, tile: 'bg-rose-50 dark:bg-rose-500/15', iconClass: 'text-rose-500' },
-    code: { label: 'Code Studio', icon: CodeXml, tile: 'bg-cyan-50 dark:bg-cyan-500/15', iconClass: 'text-cyan-500' },
-    schedule: { label: 'Schedule Planner', icon: CalendarDays, tile: 'bg-green-50 dark:bg-green-500/15', iconClass: 'text-green-600' },
-}
 
 export function initials(name?: string) {
     if (!name) return 'U'
@@ -44,8 +29,9 @@ type Props = {
 
 const COLLAPSE_KEY = 'studentSidebarCollapsed'
 
-/** Student Agent sidebar: Home, one entry per agent, and chat. Shared by Home and every agent page. */
-export function StudentSidebar({ user, active, stats, mobileOpen, onCloseMobile, onOpenSettings, onSwitchToChat }: Props) {
+/** Agent Mode sidebar: Home, one entry per agent of the user's profession, and chat. Shared by Home and every agent page. */
+export function AgentSidebar({ user, active, stats, mobileOpen, onCloseMobile, onOpenSettings, onSwitchToChat }: Props) {
+    const workspace = workspaceFor(user)
     const [collapsed, setCollapsed] = useState(false)
     const [mounted, setMounted] = useState(false)
     const { resolvedTheme, setTheme } = useTheme()
@@ -115,19 +101,20 @@ export function StudentSidebar({ user, active, stats, mobileOpen, onCloseMobile,
             <button onClick={() => onOpenSettings('profile')} className={`mx-3 mb-3 flex items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-white/5 ${collapsed ? 'lg:justify-center' : ''}`}>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white">{initials(user?.name)}</span>
                 <span className={`min-w-0 flex-1 ${hide}`}>
-                    <span className="block truncate text-sm font-semibold text-white">{user?.name || 'Student'}</span>
-                    <span className="block truncate text-xs text-slate-400">{professionLabel(user) || 'Student'}</span>
+                    <span className="block truncate text-sm font-semibold text-white">{user?.name || 'Your profile'}</span>
+                    <span className="block truncate text-xs text-slate-400">{professionLabel(user)}</span>
                 </span>
                 <ChevronDown size={14} className={`text-slate-400 ${hide}`} />
             </button>
 
             {/* nav */}
-            <nav aria-label="Student agent" className="flex-1 space-y-0.5 overflow-y-auto px-3 [scrollbar-width:none]">
+            <nav aria-label="AI agents" className="flex-1 space-y-0.5 overflow-y-auto px-3 [scrollbar-width:none]">
                 {item('home', '/dashboard?mode=agent', 'Home', 'Home', House)}
                 <p className={`px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500 ${hide}`}>AI Agents</p>
-                {AGENT_TOOL_IDS.map(id => {
-                    const runs = stats?.byTool[id].runs || 0
-                    return item(id, `/dashboard/agents/${id}`, AGENT_NAV[id].label, AGENT_TOOLS[id].title, AGENT_NAV[id].icon, runs > 0 && (
+                {(workspace?.tools ?? []).map(id => {
+                    const runs = stats?.byTool[id]?.runs || 0
+                    const nav = navFor(id)
+                    return item(id, `/dashboard/agents/${id}`, nav.label, AGENT_TOOLS[id].title, nav.icon, runs > 0 && (
                         <span title={`Used ${runs} time${runs === 1 ? '' : 's'}`} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${active === id ? 'bg-white/20 text-white' : 'bg-white/10 text-slate-300'} ${hide}`}>{runs}</span>
                     ))
                 })}

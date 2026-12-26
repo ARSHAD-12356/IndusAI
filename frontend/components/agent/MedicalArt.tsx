@@ -1,6 +1,6 @@
 import { useId } from 'react'
 
-/* Vector art for the Doctor Agent dashboard, redrawn from the mockup so it stays sharp at any size. */
+/* Vector robots: the doctor from the mockup, and the business robot drawn to match. Sharp at any size. */
 
 const useIds = () => {
     const id = useId().replace(/:/g, '')
@@ -9,9 +9,18 @@ const useIds = () => {
 
 /** Robot doctor: IndusAI robot head in a white lab coat with a stethoscope, arms crossed. */
 export function DoctorRobot({ className = '' }: { className?: string }) {
+    return <DressedRobot className={className} />
+}
+
+/** The same robot in a navy suit with a red tie, a pocket square and a growth pin. */
+export function BusinessRobot({ className = '' }: { className?: string }) {
+    return <DressedRobot className={className} suit />
+}
+
+function DressedRobot({ className, suit = false }: { className: string; suit?: boolean }) {
     const g = useIds()
     return (
-        <svg viewBox="0 0 240 250" className={className} role="img" aria-label="IndusAI doctor robot">
+        <svg viewBox="0 0 240 250" className={className} role="img" aria-label={suit ? 'IndusAI business robot' : 'IndusAI doctor robot'}>
             <defs>
                 <linearGradient id={g('shell')} x1="0" y1="0" x2="0.35" y2="1">
                     <stop offset="0" stopColor="#ffffff" /><stop offset="0.55" stopColor="#eef1fa" /><stop offset="1" stopColor="#c3cae0" />
@@ -24,6 +33,12 @@ export function DoctorRobot({ className = '' }: { className?: string }) {
                 </linearGradient>
                 <linearGradient id={g('shirt')} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0" stopColor="#3b6fe0" /><stop offset="1" stopColor="#1e3fa8" />
+                </linearGradient>
+                <linearGradient id={g('suit')} x1="0" y1="0" x2="0.4" y2="1">
+                    <stop offset="0" stopColor="#3d4f94" /><stop offset="1" stopColor="#18204a" />
+                </linearGradient>
+                <linearGradient id={g('tie')} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="#fb7185" /><stop offset="1" stopColor="#be123c" />
                 </linearGradient>
                 <linearGradient id={g('visor')} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0" stopColor="#1b2147" /><stop offset="1" stopColor="#060918" />
@@ -44,6 +59,25 @@ export function DoctorRobot({ className = '' }: { className?: string }) {
             </defs>
 
             <g filter={`url(#${g('shadow')})`}>
+                {suit ? <>
+                    {/* jacket, white shirt and tie */}
+                    <path d="M34 250 Q30 176 76 160 L164 160 Q210 176 206 250 Z" fill={`url(#${g('suit')})`} />
+                    <path d="M92 158 L120 232 L148 158 Z" fill="#f8fafc" />
+                    <path d="M113 166 L127 166 L123.5 177 L130 214 L120 227 L110 214 L116.5 177 Z" fill={`url(#${g('tie')})`} />
+                    <path d="M96 158 L120 168 L104 180 Z" fill="#ffffff" stroke="#cbd2e6" strokeWidth="1" />
+                    <path d="M144 158 L120 168 L136 180 Z" fill="#ffffff" stroke="#cbd2e6" strokeWidth="1" />
+                    {/* lapels */}
+                    <path d="M88 158 L120 236 L98 214 L84 206 L90 198 L72 176 Z" fill="#33437f" stroke="#4d61a8" strokeWidth="1.5" strokeLinejoin="round" />
+                    <path d="M152 158 L120 236 L142 214 L156 206 L150 198 L168 176 Z" fill="#2c3a72" stroke="#4d61a8" strokeWidth="1.5" strokeLinejoin="round" />
+                    <circle cx="120" cy="243" r="3" fill="#8fa2e0" />
+                    {/* pocket square */}
+                    <path d="M162 206 L167 197 L172 204 L178 196 L183 206 Z" fill="#fb7185" />
+                    <path d="M160 206 H186" stroke="#5a6fb8" strokeWidth="2.5" strokeLinecap="round" />
+                    {/* growth pin */}
+                    <g filter={`url(#${g('glow')})`} fill="#7dd8ff">
+                        <rect x="58" y="203" width="4.5" height="7" rx="1.5" /><rect x="65" y="198" width="4.5" height="12" rx="1.5" /><rect x="72" y="192" width="4.5" height="18" rx="1.5" />
+                    </g>
+                </> : <>
                 {/* coat body */}
                 <path d="M34 250 Q30 176 76 160 L164 160 Q210 176 206 250 Z" fill={`url(#${g('coat')})`} />
                 {/* shirt + tie in the V */}
@@ -61,6 +95,7 @@ export function DoctorRobot({ className = '' }: { className?: string }) {
                 <circle cx="158" cy="220" r="3.5" fill="#7dd8ff" filter={`url(#${g('glow')})`} />
                 {/* pocket badge */}
                 <rect x="160" y="182" width="22" height="7" rx="3.5" fill="#3b82f6" opacity="0.8" />
+                </>}
                 {/* neck */}
                 <rect x="96" y="146" width="48" height="18" rx="8" fill="#232a4d" />
             </g>
@@ -82,69 +117,5 @@ export function DoctorRobot({ className = '' }: { className?: string }) {
                 <path d="M89 96 Q100 104 111 96" stroke="#a9d4ff" strokeWidth="4.5" strokeLinecap="round" fill="none" filter={`url(#${g('glow')})`} />
             </g>
         </svg>
-    )
-}
-
-/** Glassy blue hologram panel that wraps a glowing line drawing. */
-function Panel({ w, h, children, className = '' }: { w: number; h: number; children: React.ReactNode; className?: string }) {
-    const g = useIds()
-    return (
-        <svg viewBox={`0 0 ${w} ${h}`} className={className} aria-hidden>
-            <defs>
-                <linearGradient id={g('glass')} x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#60a5fa" stopOpacity="0.32" /><stop offset="1" stopColor="#1d4ed8" stopOpacity="0.12" />
-                </linearGradient>
-                <filter id={g('glow')} x="-50%" y="-50%" width="200%" height="200%">
-                    <feGaussianBlur stdDeviation="2.4" result="b" />
-                    <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-                </filter>
-            </defs>
-            <rect x="1" y="1" width={w - 2} height={h - 2} rx="14" fill={`url(#${g('glass')})`} stroke="#93c5fd" strokeOpacity="0.55" strokeWidth="1.5" />
-            <g filter={`url(#${g('glow')})`} stroke="#bfe3ff" fill="none" strokeLinecap="round" strokeLinejoin="round">{children}</g>
-        </svg>
-    )
-}
-
-export function HeartHologram({ className = '' }: { className?: string }) {
-    return (
-        <Panel w={90} h={90} className={className}>
-            <path d="M45 72 C20 56 14 40 22 30 C30 20 42 24 45 32 C48 24 60 20 68 30 C76 40 70 56 45 72 Z" strokeWidth="3" fill="#60a5fa" fillOpacity="0.25" />
-            <path d="M22 46 L36 46 L41 36 L48 56 L53 44 L68 44" strokeWidth="2.6" />
-        </Panel>
-    )
-}
-
-export function DnaHologram({ className = '' }: { className?: string }) {
-    const rungs = Array.from({ length: 9 }, (_, i) => i)
-    return (
-        <Panel w={90} h={130} className={className}>
-            <path d="M28 12 C62 34 28 52 62 72 C28 94 62 108 28 122" strokeWidth="3.4" />
-            <path d="M62 12 C28 34 62 52 28 72 C62 94 28 108 62 122" strokeWidth="3.4" stroke="#7dd3fc" />
-            {rungs.map(i => {
-                const y = 18 + i * 12.5
-                const t = Math.cos((i / 8) * Math.PI * 2.6)
-                const half = 14 * Math.abs(t) + 3
-                return <path key={i} d={`M${45 - half} ${y} L${45 + half} ${y}`} strokeWidth="2" strokeOpacity="0.8" />
-            })}
-        </Panel>
-    )
-}
-
-export function BodyHologram({ className = '' }: { className?: string }) {
-    return (
-        <Panel w={90} h={150} className={className}>
-            <circle cx="45" cy="22" r="10" strokeWidth="2.4" />
-            <path d="M45 32 L45 86 M30 40 Q45 36 60 40 M30 40 L22 78 M60 40 L68 78 M38 86 L34 136 M52 86 L56 136 M36 86 L54 86" strokeWidth="2.4" />
-            <path d="M38 50 Q45 56 52 50 M38 60 Q45 66 52 60 M38 70 Q45 76 52 70" strokeWidth="1.4" strokeOpacity="0.7" />
-            <circle cx="49" cy="46" r="3" fill="#93c5fd" />
-        </Panel>
-    )
-}
-
-export function PlusHologram({ className = '' }: { className?: string }) {
-    return (
-        <Panel w={44} h={44} className={className}>
-            <path d="M22 12 L22 32 M12 22 L32 22" strokeWidth="5" />
-        </Panel>
     )
 }

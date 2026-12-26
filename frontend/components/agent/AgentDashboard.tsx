@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Sparkles, Search, Bell, Mic, Send, Menu, X } from 'lucide-react'
 import { WorkspaceModeToggle } from './WorkspaceModeToggle'
-import { StudentSidebar, initials } from './StudentSidebar'
-import { StudentHome } from './StudentHome'
+import { workspaceFor } from '@/lib/agent-tools/workspaces'
+import { AgentSidebar, initials } from './AgentSidebar'
+import { AgentHome } from './AgentHome'
+import { ProfessionArt } from './ProfessionArt'
 import { useAgentStats } from './useAgentStats'
 
 export type AgentChat = { _id: string; name: string; createdAt?: string; updatedAt?: string }
@@ -25,14 +27,15 @@ function greeting(d: Date) {
     return 'Good evening'
 }
 
-/** Student Agent Mode home: sidebar with every agent, and the student's own usage dashboard. */
+/** Agent Mode home for every profession: sidebar with the user's agents, and their own usage dashboard. */
 export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOpenChat, onOpenSettings }: Props) {
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
     const [task, setTask] = useState('')
     const [query, setQuery] = useState('')
     const [listening, setListening] = useState(false)
     const [now, setNow] = useState<Date | null>(null)
-    const { stats, error, reload } = useAgentStats(user?.id)
+    const { stats, error, reload } = useAgentStats(user)
+    const workspace = workspaceFor(user)
 
     const taskRef = useRef<HTMLInputElement>(null)
     const searchRef = useRef<HTMLInputElement>(null)
@@ -97,9 +100,11 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
 
     const closeMobileNav = useCallback(() => setMobileNavOpen(false), [])
 
+    if (!workspace) return null
+
     return (
         <div className="flex h-full w-full overflow-hidden bg-[#f6f6fb] font-sans dark:bg-[#0b0a16]">
-            <StudentSidebar
+            <AgentSidebar
                 user={user}
                 active="home"
                 stats={stats}
@@ -150,11 +155,14 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
                         </div>
 
                         {/* greeting */}
-                        <div className="mb-5 mt-4">
+                        <div className="mb-5 mt-4 flex items-end justify-between gap-6">
+                            <div className="min-w-0">
                             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px] dark:text-white">
                                 {now ? greeting(now) : 'Hello'}, {firstName}! <span className="inline-block">👋</span>
                             </h1>
                             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Here is how you have been using your AI agents.</p>
+                            </div>
+                            <ProfessionArt workspace={workspace.key} />
                         </div>
 
                         <form
@@ -187,7 +195,7 @@ export function AgentDashboard({ user, chats, onSubmitTask, onSwitchToChat, onOp
                             </button>
                         </form>
 
-                        <StudentHome stats={stats} error={error} onRetry={reload} chats={chats} query={query} onOpenChat={onOpenChat} onSwitchToChat={onSwitchToChat} />
+                        <AgentHome workspace={workspace} stats={stats} error={error} onRetry={reload} chats={chats} query={query} onOpenChat={onOpenChat} onSwitchToChat={onSwitchToChat} />
                     </div>
             </div>
         </div>

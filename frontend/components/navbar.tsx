@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Menu, X, ArrowRight, ArrowUpRight, ChevronDown } from 'lucide-react'
 import { ModeToggle } from '@/components/mode-toggle'
 import { Logo } from '@/components/brand/Logo'
+import { BusinessRobot, DoctorRobot } from '@/components/agent/MedicalArt'
 import { RobotMascot } from '@/components/agent/RobotMascot'
 import { AGENT_LINKS, NAV_ITEMS, RESOURCE_LINKS } from '@/lib/site'
 
@@ -40,7 +41,27 @@ function PrimaryCTA({ href, children }: { href: string; children: string }) {
   )
 }
 
+/** The picture and card colour the Agents menu shows for each agent. */
+const AGENT_ART: Record<string, { bg: string; art: React.ReactNode }> = {
+  student: { bg: 'from-[#120b3a] via-[#1d1250] to-[#2a1466]', art: <RobotMascot variant="bust" className="h-44 w-44" /> },
+  doctor: { bg: 'from-[#04202b] via-[#063a42] to-[#0a5450]', art: <DoctorRobot className="h-44 w-auto" /> },
+  engineer: {
+    bg: 'from-[#0a1440] via-[#132062] to-[#1b2a80]',
+    // eslint-disable-next-line @next/next/no-img-element
+    art: <img src="/agents/it-services-robot.webp" alt="" className="h-full w-full object-cover object-[46%_0%] [mask-image:linear-gradient(transparent_9%,#000_32%,#000_72%,transparent),radial-gradient(ellipse_31%_34%_at_49%_30%,#000_88%,transparent)]" />,
+  },
+  teacher: {
+    bg: 'from-[#33130a] via-[#5a210f] to-[#7a2c1c]',
+    // eslint-disable-next-line @next/next/no-img-element
+    art: <img src="/agents/teacher-robot.webp" alt="" className="h-44 w-auto [mask-image:linear-gradient(#000_80%,transparent)]" />,
+  },
+  business: { bg: 'from-[#2b0a36] via-[#4a1050] to-[#6b1450]', art: <BusinessRobot className="h-44 w-auto" /> },
+}
+
 function AgentsPanel() {
+  // the card follows the agent under the pointer (or keyboard focus) and keeps the last one
+  const [slug, setSlug] = useState('student')
+  const shown = AGENT_LINKS.find(a => a.slug === slug) ?? AGENT_LINKS[0]
   return (
     <div className="grid w-[800px] grid-cols-[1fr_230px] gap-3 p-3">
       <ul className="grid grid-cols-2 gap-1">
@@ -48,7 +69,7 @@ function AgentsPanel() {
           const Icon = a.icon
           return (
             <motion.li key={a.slug} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.03 * i }}>
-              <Link href={`/agents/${a.slug}`} className="group flex items-start gap-3 rounded-2xl p-3 transition-colors hover:bg-slate-100 dark:hover:bg-white/5">
+              <Link href={`/agents/${a.slug}`} onMouseEnter={() => setSlug(a.slug)} onFocus={() => setSlug(a.slug)} className="group flex items-start gap-3 rounded-2xl p-3 transition-colors hover:bg-slate-100 dark:hover:bg-white/5">
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${a.gradient} text-white shadow-md transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110`}>
                   <Icon size={18} />
                 </span>
@@ -64,12 +85,17 @@ function AgentsPanel() {
           )
         })}
       </ul>
-      <Link href="/agents/student" className="group relative flex flex-col justify-end overflow-hidden rounded-2xl bg-gradient-to-br from-[#120b3a] via-[#1d1250] to-[#2a1466] p-4 text-white">
-        <div aria-hidden className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(255,255,255,.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.12)_1px,transparent_1px)] [background-size:22px_22px]" />
-        <RobotMascot variant="bust" className="absolute -right-3 -top-2 h-28 w-28 transition-transform duration-500 group-hover:-translate-y-1 group-hover:rotate-3" />
-        <span className="relative text-[10px] font-semibold uppercase tracking-[0.2em] text-violet-300">Live now</span>
-        <span className="relative mt-1 text-base font-bold leading-tight">Meet your Student Agent</span>
-        <span className="relative mt-2 inline-flex items-center gap-1 text-xs text-violet-200">Explore <ArrowRight size={12} className="transition-transform group-hover:translate-x-1" /></span>
+      <Link href={`/agents/${shown.slug}`} className="group relative flex min-h-[290px] flex-col justify-end overflow-hidden rounded-2xl p-4 text-white">
+        {/* every picture stays mounted, so switching is an instant cross-fade */}
+        {AGENT_LINKS.map(a => (
+          <span key={a.slug} aria-hidden className={`absolute inset-0 bg-gradient-to-br transition-opacity duration-300 ${AGENT_ART[a.slug].bg} ${a.slug === shown.slug ? 'opacity-100' : 'opacity-0'}`}>
+            <span className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(255,255,255,.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.12)_1px,transparent_1px)] [background-size:22px_22px]" />
+            <span className={`absolute inset-x-0 top-0 flex h-[196px] items-end justify-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1 ${a.slug === shown.slug ? 'scale-100' : 'scale-90'}`}>{AGENT_ART[a.slug].art}</span>
+          </span>
+        ))}
+        <span className="relative text-[10px] font-semibold uppercase tracking-[0.2em] text-white/75">{shown.live ? 'Live now' : 'Coming soon'}</span>
+        <span className="relative mt-1 whitespace-nowrap text-[15px] font-bold leading-tight tracking-tight">Meet your {shown.label}</span>
+        <span className="relative mt-2 inline-flex items-center gap-1 text-xs text-white/80">Explore <ArrowRight size={12} className="transition-transform group-hover:translate-x-1" /></span>
       </Link>
     </div>
   )

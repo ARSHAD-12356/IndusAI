@@ -2,12 +2,13 @@ import { NextResponse } from 'next/server'
 import dbConnect from '@/lib/mongodb'
 import AgentRun from '@/lib/models/AgentRun'
 import { isAgentToolId } from '@/lib/agent-tools/config'
-import { AgentError, runAgentTool } from '@/lib/agent-tools/server'
+import { AgentError } from '@/lib/agent-tools/server'
+import { runAgentTool } from '@/lib/agent-tools/run'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
 
-// POST { userId, tool, input } → runs the agent, saves the run, returns it
+// POST { userId, tool, input, profile? } → runs the agent, saves the run, returns it
 export async function POST(req: Request) {
     try {
         const body = await req.json().catch(() => null)
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
         if (!input) return NextResponse.json({ error: 'Missing input.' }, { status: 400 })
         if (JSON.stringify(input).length > 60_000) return NextResponse.json({ error: 'Input is too long. Please shorten it.' }, { status: 413 })
 
-        const result = await runAgentTool(tool, input)
+        const result = await runAgentTool(tool, input, body?.profile)
 
         let run: any = { _id: null, userId, tool, title: result.title, input, output: result.output, state: {}, model: result.model, createdAt: new Date().toISOString() }
         try {

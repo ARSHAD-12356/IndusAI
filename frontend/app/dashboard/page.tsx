@@ -1,6 +1,8 @@
 'use client'
 
 import { useChatModel } from '@/components/chat/ModelPicker'
+import { LanguageChips, LanguagePicker, useChatLanguage } from '@/components/chat/LanguagePicker'
+import { languageOf, speechTag } from '@/lib/languages'
 import { TalkMode } from '@/components/chat/TalkMode'
 import { pickVoice, quickReply, savedVoice } from '@/lib/speech'
 import type { OnTurn } from '@/components/chat/useTalk'
@@ -18,11 +20,8 @@ import { SettingsModal } from '../../components/SettingsModal'
 import { LoginSignupModal } from '../../components/LoginSignupModal'
 import { ModeToggle } from '@/components/mode-toggle'
 import { AgentDashboard } from '@/components/agent/AgentDashboard'
-import { DoctorDashboard } from '@/components/agent/DoctorDashboard'
-import { EngineerDashboard } from '@/components/agent/EngineerDashboard'
-import { TeacherDashboard } from '@/components/agent/TeacherDashboard'
-import { ITServicesDashboard } from '@/components/agent/ITServicesDashboard'
-import { SPECIALIZATIONS, professionLabel } from '@/lib/professions'
+import { professionLabel } from '@/lib/professions'
+import { workspaceFor } from '@/lib/agent-tools/workspaces'
 import { Logo } from '@/components/brand/Logo'
 import { WorkspaceModeToggle } from '@/components/agent/WorkspaceModeToggle'
 import ReactMarkdown from 'react-markdown'
@@ -55,6 +54,7 @@ export default function Dashboard() {
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [activeMode, setActiveMode] = useState<'normal' | 'thinking' | 'research'>('normal')
     const [chatModelId, setChatModelId] = useChatModel()
+    const [chatLang, setChatLang] = useChatLanguage()
     const [isTalking, setIsTalking] = useState(false)
     const closeTalk = useCallback(() => setIsTalking(false), [])
     const [modelNotice, setModelNotice] = useState('') // set when another model had to answer
@@ -145,6 +145,7 @@ export default function Dashboard() {
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ 
                         model: chatModelId,
+                        language: chatLang,
                         message: userMsg.content, 
                         images: userMsg.images,
                         history: messages.slice(0, userMsgIdx) // Send history before this prompt
@@ -225,6 +226,7 @@ export default function Dashboard() {
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ 
                         model: chatModelId,
+                        language: chatLang,
                         message: editMsgText, 
                         images: updated[idx].images,
                         history: updated.slice(0, idx) 
@@ -353,7 +355,8 @@ export default function Dashboard() {
         const utterance = new SpeechSynthesisUtterance(text)
         
         // the same voice the person chose in talk mode
-        const { voice, pitch } = pickVoice(/[\u0900-\u097F]/.test(text) ? 'hi-IN' : 'en-IN', savedVoice())
+        const { voice, pitch } = pickVoice(speechTag(text, languageOf(chatLang)), savedVoice())
+        utterance.lang = speechTag(text, languageOf(chatLang))
         if (voice) utterance.voice = voice
         utterance.pitch = pitch
         
@@ -464,17 +467,20 @@ export default function Dashboard() {
         const lowerMsg = userMsg.toLowerCase().trim()
 
         // ─── FRONTEND IDENTITY OVERRIDE with Simulated Delay ───
-        if (lowerMsg === 'who are you' || lowerMsg === 'who are you?' || lowerMsg === 'tell me about yourself') {
+        // these answers are English; in another reply language only the greeting is fixed and the AI answers the rest
+        const replyLang = languageOf(chatLang)
+        const fixedAnswers = !replyLang || replyLang.code === 'en'
+        if (fixedAnswers && (lowerMsg === 'who are you' || lowerMsg === 'who are you?' || lowerMsg === 'tell me about yourself')) {
             responseText = "I am IndusAI, a premium AI assistant built to help you with everything from coding and research to creative writing. How can I help you today?"
-        } else if (/^(hi+|hel+o+|hey+|hii+ya|hola|namaste|namaskar|salam|assalamu? ?alaikum|good (morning|afternoon|evening)|yo|sup)[\s!.?]*$/i.test(lowerMsg)) {
-            responseText = "Hello! 👋 How can I help you today?"
-        } else if (/(who made you|who developed you|who created you|who built you|who is your (developer|creator|owner)|your developer|kisne banaya|kisne develop|tumhe kisne|aapko kisne|creator)/i.test(lowerMsg)) {
+        } else if (/^(hi+|hel+o+|hey+|hii+ya|hola|namaste|namaskar|salam|assalamu? ?alaikum|good (morning|afternoon|evening)|yo|sup)[\s!.?]*$/i.test(lowerMsg) && (fixedAnswers || replyLang?.hello)) {
+            responseText = replyLang?.hello ?? "Hello! 👋 How can I help you today?"
+        } else if (fixedAnswers && /(who made you|who developed you|who created you|who built you|who is your (developer|creator|owner)|your developer|kisne banaya|kisne develop|tumhe kisne|aapko kisne|creator)/i.test(lowerMsg)) {
             responseText = "I was proudly developed by Md Arshad Raza, also known as ArshXCoder. He is a passionate developer who built me to be your ultimate AI companion."
-        } else if (lowerMsg.includes('what is indusai') || lowerMsg.includes('indusai kya hai') || lowerMsg.includes('what is indusgpt')) {
+        } else if (fixedAnswers && (lowerMsg.includes('what is indusai') || lowerMsg.includes('indusai kya hai') || lowerMsg.includes('what is indusgpt'))) {
             responseText = "IndusAI is a next-generation AI platform designed for speed, accuracy, and versatility. It combines advanced language models with image generation and deep research capabilities to supercharge your productivity."
-        } else if (lowerMsg.includes('what can you do') || lowerMsg.includes('features')) {
+        } else if (fixedAnswers && (lowerMsg.includes('what can you do') || lowerMsg.includes('features'))) {
             responseText = "I can assist you with coding, writing, image generation, data analysis, and deep research. Think of me as your all-in-one creative and technical partner!"
-        } else if (lowerMsg.includes('is this free') || lowerMsg.includes('price') || lowerMsg.includes('cost')) {
+        } else if (fixedAnswers && (lowerMsg.includes('is this free') || lowerMsg.includes('price') || lowerMsg.includes('cost'))) {
             responseText = "Yes! IndusAI offers a powerful free plan for everyone. We also have a Pro plan in the works for users who need even more advanced capabilities and higher limits."
         } else if (lowerMsg.includes('who is umra firdous') || lowerMsg.includes('umra firdous kaun hai')) {
             const responses = [
@@ -520,6 +526,7 @@ export default function Dashboard() {
                         },
                         body: JSON.stringify({ 
                             model: chatModelId,
+                            language: chatLang,
                             message: userMsg, 
                             images: currentPastedImages,
                             history: currentMessages // Send previous messages as history
@@ -824,10 +831,8 @@ export default function Dashboard() {
         onTalk: () => setIsTalking(true),
     }
 
-    // Professions (or business types) that already have their own Agent Mode dashboard
     const userProfession = professionLabel(user)
-    const isITServicesBusiness = user?.profession === 'business' && user?.specialization === 'service:it-services'
-    const hasAgentDashboard = ['student', 'doctor', 'engineer', 'teacher'].includes(user?.profession) || isITServicesBusiness
+    const hasAgentDashboard = !!workspaceFor(user)
 
     return (
         <div className="flex h-screen bg-background text-foreground overflow-hidden font-sans">
@@ -1308,7 +1313,7 @@ export default function Dashboard() {
                             onClick={() => router.push('/upgrade')}
                             title="Upgrade to Pro"
                             aria-label="Upgrade to Pro"
-                            className="flex h-9 items-center gap-1.5 rounded-full bg-[#d3e3fd] px-2.5 text-sm font-semibold text-[#0b57d0] transition-colors hover:bg-[#c2d7fb] sm:px-4 dark:bg-[#1f3760] dark:text-[#a8c7fa] dark:hover:bg-[#28467a]"
+                            className={`${hasStarted && workspaceMode === 'chat' ? 'hidden sm:flex' : 'flex'} h-9 items-center gap-1.5 rounded-full bg-[#d3e3fd] px-2.5 text-sm font-semibold text-[#0b57d0] transition-colors hover:bg-[#c2d7fb] sm:px-4 dark:bg-[#1f3760] dark:text-[#a8c7fa] dark:hover:bg-[#28467a]`}
                         >
                             <Sparkles size={15} />
                             <span className="hidden sm:inline">Upgrade</span>
@@ -1368,12 +1373,14 @@ export default function Dashboard() {
                                 )}
                             </div>
                         )}
+                        {/* on phones the header is full, so the button sits by the composer instead */}
+                        {workspaceMode === 'chat' && <div className="hidden sm:block"><LanguagePicker value={chatLang} onChange={setChatLang} /></div>}
                         <ModeToggle />
                     </div>
                 </header>
                 )}
 
-                {/* Agent Mode: each profession gets its own UI; Student, Doctor, Engineer, Teacher and IT-services Business so far */}
+                {/* Agent Mode: the agents and Home follow the user's profession; accounts without one see only the switch */}
                 {workspaceMode === 'agent' && !hasAgentDashboard && (
                     <div className="flex-1 flex flex-col bg-background">
                         <div className="flex justify-center py-3.5">
@@ -1381,7 +1388,7 @@ export default function Dashboard() {
                         </div>
                     </div>
                 )}
-                {workspaceMode === 'agent' && user?.profession === 'student' && (
+                {workspaceMode === 'agent' && hasAgentDashboard && (
                     <AgentDashboard
                         user={user}
                         chats={chats.filter(c => !c.isArchived)}
@@ -1389,56 +1396,6 @@ export default function Dashboard() {
                         onSwitchToChat={() => setWorkspaceMode('chat')}
                         onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
                         onOpenSettings={openSettings}
-                    />
-                )}
-
-                {workspaceMode === 'agent' && user?.profession === 'doctor' && (
-                    <DoctorDashboard
-                        user={user}
-                        chats={chats.filter(c => !c.isArchived)}
-                        onSubmitTask={handleAgentTask}
-                        onSwitchToChat={() => setWorkspaceMode('chat')}
-                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
-                        onOpenSettings={() => openSettings('profile')}
-                        onLogout={() => { localStorage.removeItem('currentUser'); router.push('/') }}
-                    />
-                )}
-
-                {workspaceMode === 'agent' && user?.profession === 'engineer' && (
-                    <EngineerDashboard
-                        user={user}
-                        roleLabel={SPECIALIZATIONS.engineer.find(s => s.value === user?.specialization && s.value !== 'other')?.label || 'Engineer'}
-                        chats={chats.filter(c => !c.isArchived)}
-                        onSubmitTask={handleAgentTask}
-                        onSwitchToChat={() => setWorkspaceMode('chat')}
-                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
-                        onOpenSettings={() => openSettings('profile')}
-                        onLogout={() => { localStorage.removeItem('currentUser'); router.push('/') }}
-                    />
-                )}
-
-                {workspaceMode === 'agent' && user?.profession === 'teacher' && (
-                    <TeacherDashboard
-                        user={user}
-                        chats={chats.filter(c => !c.isArchived)}
-                        onSubmitTask={handleAgentTask}
-                        onSwitchToChat={() => setWorkspaceMode('chat')}
-                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
-                        onOpenSettings={() => openSettings('profile')}
-                        onLogout={() => { localStorage.removeItem('currentUser'); router.push('/') }}
-                    />
-                )}
-
-                {workspaceMode === 'agent' && isITServicesBusiness && (
-                    <ITServicesDashboard
-                        user={user}
-                        businessLabel="IT & Software Services"
-                        chats={chats.filter(c => !c.isArchived)}
-                        onSubmitTask={handleAgentTask}
-                        onSwitchToChat={() => setWorkspaceMode('chat')}
-                        onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
-                        onOpenSettings={() => openSettings('profile')}
-                        onLogout={() => { localStorage.removeItem('currentUser'); router.push('/') }}
                     />
                 )}
 
@@ -1467,6 +1424,8 @@ export default function Dashboard() {
                             <div className="w-full max-w-[820px]">
                                 <ChatComposer {...composerProps} size="hero" />
                             </div>
+                            <div className="mt-4 hidden sm:block"><LanguageChips value={chatLang} onChange={setChatLang} /></div>
+                            <div className="mt-4 flex items-center gap-2 text-[13px] text-muted-foreground sm:hidden">Reply in <LanguagePicker value={chatLang} onChange={setChatLang} /></div>
                             <motion.div
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
@@ -1528,7 +1487,7 @@ export default function Dashboard() {
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <div className="prose max-w-none text-[15.5px] leading-7 text-foreground dark:prose-invert prose-p:my-0 prose-pre:bg-black/20">
+                                                    <div dir="auto" className="prose max-w-none text-[15.5px] leading-7 text-foreground dark:prose-invert prose-p:my-0 prose-pre:bg-black/20">
                                                         <ReactMarkdown
                                                             remarkPlugins={[remarkGfm]}
                                                             components={{
@@ -1654,6 +1613,7 @@ export default function Dashboard() {
                             {/* Bottom composer */}
                             <div className="shrink-0 px-3 pb-2 pt-1 sm:px-4">
                                 <div className="mx-auto w-full max-w-3xl">
+                                    <div className="mb-2 flex items-center justify-center gap-2 text-[13px] text-muted-foreground sm:hidden">Reply in <LanguagePicker value={chatLang} onChange={setChatLang} /></div>
                                     <ChatComposer {...composerProps} size="dock" autoFocus />
                                     <p className="mt-2 text-center text-[11.5px] text-muted-foreground/80">{modelNotice || 'IndusAI can make mistakes, so double-check it.'}</p>
                                 </div>

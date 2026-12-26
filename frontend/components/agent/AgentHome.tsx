@@ -3,9 +3,10 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Sparkles, Flame, Target, ListChecks, CalendarDays, MessageCircle, RefreshCw } from 'lucide-react'
-import { AGENT_TOOL_IDS, AGENT_TOOLS } from '@/lib/agent-tools/config'
+import { AGENT_TOOLS, type AgentToolId } from '@/lib/agent-tools/config'
+import type { Workspace } from '@/lib/agent-tools/workspaces'
 import type { AgentStats } from '@/lib/agent-tools/stats'
-import { AGENT_NAV, type NavIcon } from './StudentSidebar'
+import { navFor, type NavIcon } from './agentNav'
 import type { AgentChat } from './AgentDashboard'
 
 export function timeAgo(iso?: string | null) {
@@ -45,9 +46,9 @@ function Panel({ title, note, action, children }: { title: string; note?: string
 const Nothing = ({ children }: { children: ReactNode }) => <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">{children}</p>
 const linkCls = 'shrink-0 text-xs font-medium text-violet-600 hover:underline dark:text-violet-300'
 
-/** Student Home: the user's own numbers. The agents themselves live in the sidebar. */
-export function StudentHome({ stats, error, onRetry, chats, query, onOpenChat, onSwitchToChat }: {
-    stats: AgentStats | null; error: string; onRetry: () => void; chats: AgentChat[]; query: string
+/** Agent Mode Home: the user's own numbers. The agents themselves live in the sidebar. */
+export function AgentHome({ workspace, stats, error, onRetry, chats, query, onOpenChat, onSwitchToChat }: {
+    workspace: Workspace; stats: AgentStats | null; error: string; onRetry: () => void; chats: AgentChat[]; query: string
     onOpenChat: (c: AgentChat) => void; onSwitchToChat: () => void
 }) {
     if (!stats) {
@@ -69,12 +70,16 @@ export function StudentHome({ stats, error, onRetry, chats, query, onOpenChat, o
 
     const q = query.trim().toLowerCase()
     const hit = (s: string) => !q || s.toLowerCase().includes(q)
-    const used = AGENT_TOOL_IDS.filter(id => stats.byTool[id].runs > 0).length
-    const maxRuns = Math.max(1, ...AGENT_TOOL_IDS.map(id => stats.byTool[id].runs))
-    const agents = AGENT_TOOL_IDS
-        .filter(id => hit(`${AGENT_NAV[id].label} ${AGENT_TOOLS[id].title} ${AGENT_TOOLS[id].desc}`))
-        .sort((a, b) => stats.byTool[b].runs - stats.byTool[a].runs)
-    const recent = stats.recent.filter(r => hit(`${r.title} ${AGENT_NAV[r.tool].label}`)).slice(0, 5)
+    const isStudent = workspace.key === 'student'
+    const usage = (id: AgentToolId) => stats.byTool[id] ?? { runs: 0, lastUsed: null }
+    const used = workspace.tools.filter(id => usage(id).runs > 0).length
+    const maxRuns = Math.max(1, ...workspace.tools.map(id => usage(id).runs))
+    const favourite = workspace.tools.reduce((a, b) => (usage(b).runs > usage(a).runs ? b : a))
+    const scheduler = workspace.tools.find(id => AGENT_TOOLS[id].engine === 'schedule')
+    const agents = workspace.tools
+        .filter(id => hit(`${navFor(id).label} ${AGENT_TOOLS[id].title} ${AGENT_TOOLS[id].desc}`))
+        .sort((a, b) => usage(b).runs - usage(a).runs)
+    const recent = stats.recent.filter(r => hit(`${r.title} ${navFor(r.tool).label}`)).slice(0, 5)
     const recentChats = chats.filter(c => hit(c.name)).slice(0, 5)
     const peak = Math.max(1, ...stats.activity.map(d => d.runs))
     const activeDays = stats.activity.filter(d => d.runs > 0).length
@@ -82,8 +87,10 @@ export function StudentHome({ stats, error, onRetry, chats, query, onOpenChat, o
     const tiles: { label: string; value: string; note: string; icon: NavIcon; iconClass: string }[] = [
         { label: 'Agent runs', value: String(stats.totalRuns), note: `${stats.runsThisWeek} in the last 7 days`, icon: Sparkles, iconClass: 'text-violet-500' },
         { label: 'Day streak', value: String(stats.streak), note: stats.streak ? 'Days in a row with a run' : 'Run an agent today to start', icon: Flame, iconClass: 'text-orange-500' },
-        { label: 'Average quiz score', value: stats.quizzes.average === null ? '–' : `${stats.quizzes.average}%`, note: stats.quizzes.taken ? plural(stats.quizzes.taken, 'test') + ' submitted' : 'No tests submitted yet', icon: Target, iconClass: 'text-blue-500' },
-        { label: 'Study tasks done', value: stats.tasks.total ? `${stats.tasks.done}/${stats.tasks.total}` : '–', note: stats.tasks.total ? 'From your plans and schedules' : 'Make a plan to get tasks', icon: ListChecks, iconClass: 'text-emerald-500' },
+        isStudent
+            ? { label: 'Average quiz score', value: stats.quizzes.average === null ? '–' : `${stats.quizzes.average}%`, note: stats.quizzes.taken ? plural(stats.quizzes.taken, 'test') + ' submitted' : 'No tests submitted yet', icon: Target, iconClass: 'text-blue-500' }
+            : { label: 'Agents used', value: `${used}/${workspace.tools.length}`, note: used ? `Most used: ${navFor(favourite).label}` : 'Pick one from the sidebar', icon: Target, iconClass: 'text-blue-500' },
+        { label: isStudent ? 'Study tasks done' : 'Action items done', value: stats.tasks.total ? `${stats.tasks.done}/${stats.tasks.total}` : '–', note: stats.tasks.total ? isStudent ? 'From your plans and schedules' : 'From your results and schedules' : 'Run an agent to get tasks', icon: ListChecks, iconClass: 'text-emerald-500' },
     ]
 
     return (
@@ -101,12 +108,12 @@ export function StudentHome({ stats, error, onRetry, chats, query, onOpenChat, o
 
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.25fr_1fr]">
                 {/* usage per agent */}
-                <Panel title="Your agent usage" note={`${used} of ${AGENT_TOOL_IDS.length} agents used. Select one to open it.`}>
+                <Panel title="Your agent usage" note={`${used} of ${workspace.tools.length} agents used. Select one to open it.`}>
                     {agents.length === 0 ? <Nothing>No agent matches “{query}”.</Nothing> : (
                         <ul className="space-y-1">
                             {agents.map(id => {
-                                const { runs, lastUsed } = stats.byTool[id]
-                                const nav = AGENT_NAV[id]
+                                const { runs, lastUsed } = usage(id)
+                                const nav = navFor(id)
                                 return (
                                     <li key={id}>
                                         <Link href={`/dashboard/agents/${id}`} title={AGENT_TOOLS[id].title} className="group flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-slate-50 dark:hover:bg-white/[0.04]">
@@ -153,7 +160,7 @@ export function StudentHome({ stats, error, onRetry, chats, query, onOpenChat, o
                         </table>
                     </Panel>
 
-                    <Panel title="Up next" note="From your latest schedule" action={stats.upNext && <Link href={`/dashboard/agents/schedule?run=${stats.upNext.runId}`} className={linkCls}>Open schedule</Link>}>
+                    <Panel title="Up next" note="From your latest schedule" action={stats.upNext && <Link href={`/dashboard/agents/${stats.upNext.tool}?run=${stats.upNext.runId}`} className={linkCls}>Open schedule</Link>}>
                         {stats.upNext ? (
                             <ul className="space-y-2.5">
                                 {stats.upNext.blocks.map(b => (
@@ -168,7 +175,7 @@ export function StudentHome({ stats, error, onRetry, chats, query, onOpenChat, o
                                 ))}
                             </ul>
                         ) : (
-                            <Nothing>No study blocks planned. <Link href="/dashboard/agents/schedule" className="font-medium text-violet-600 hover:underline dark:text-violet-300">Make a schedule</Link></Nothing>
+                            <Nothing>Nothing planned yet. {scheduler && <Link href={`/dashboard/agents/${scheduler}`} className="font-medium text-violet-600 hover:underline dark:text-violet-300">Make a schedule</Link>}</Nothing>
                         )}
                     </Panel>
                 </div>
@@ -179,7 +186,7 @@ export function StudentHome({ stats, error, onRetry, chats, query, onOpenChat, o
                     {recent.length === 0 ? <Nothing>{q ? `Nothing matches “${query}”.` : 'Pick an agent from the sidebar. Your results will be saved here.'}</Nothing> : (
                         <ul className="divide-y divide-slate-100 dark:divide-white/5">
                             {recent.map(r => {
-                                const nav = AGENT_NAV[r.tool]
+                                const nav = navFor(r.tool)
                                 return (
                                     <li key={r._id}>
                                         <Link href={`/dashboard/agents/${r.tool}?run=${r._id}`} className="flex items-center gap-3 py-2.5 hover:opacity-80">

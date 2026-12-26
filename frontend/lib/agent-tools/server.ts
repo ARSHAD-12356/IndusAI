@@ -2,7 +2,8 @@
 import { setDefaultResultOrder } from 'node:dns'
 import { jsonrepair } from 'jsonrepair'
 import { z } from 'zod'
-import type { AgentToolId, DeadlineInput } from './config'
+import { askGroq } from '@/lib/groq'
+import type { BaseToolId, DeadlineInput } from './config'
 
 // Some networks publish IPv6 addresses they cannot route (OpenAlex, OpenRouter), which makes Node's
 // fetch hang until "connect timeout". Prefer IPv4 for this server process.
@@ -23,7 +24,7 @@ export class AgentError extends Error {
     constructor(message: string, public status = 500) { super(message) }
 }
 
-export const DAILY_LIMIT_MSG = "Today's free AI limit for IndusAI is used up. It resets at 5:30 AM IST (midnight UTC). The site owner can add credits on OpenRouter to raise the limit."
+export const DAILY_LIMIT_MSG = "Today's free AI limit for IndusAI is used up. It is shared by every account, so another email will not help. It resets at 5:30 AM IST (midnight UTC). The site owner can add credits on OpenRouter to raise the limit."
 
 /** Models that just returned 429 are rested for a minute so parallel calls don't keep hitting them. */
 const restingUntil = new Map<string, number>()
@@ -64,7 +65,19 @@ async function postChat(key: string, model: string, system: string, user: string
     return { ok: true, text, model: data?.model || model }
 }
 
+/** OpenRouter's free models first; when they are out of quota or all busy, Groq (needs GROQ_API_KEY). */
 async function callLLM(system: string, user: string, maxTokens: number): Promise<{ text: string; model: string }> {
+    try { return await callOpenRouter(system, user, maxTokens) } catch (e) {
+        if (!(e instanceof AgentError) || (e.status !== 429 && e.status !== 503)) throw e
+        // Groq's free plan allows few tokens a minute, counting the prompt and the room asked for the answer
+        const room = Math.max(1500, Math.min(maxTokens, 7500 - Math.ceil((system.length + user.length) / 3.5)))
+        const got = await askGroq([{ role: 'system', content: system }, { role: 'user', content: user }], room, { timeoutMs: 60_000, first: 'openai/gpt-oss-120b' })
+        if (got) return got
+        throw e
+    }
+}
+
+async function callOpenRouter(system: string, user: string, maxTokens: number): Promise<{ text: string; model: string }> {
     const key = process.env.OPENROUTER_API_KEY?.trim()
     if (!key) throw new AgentError('AI is not configured: OPENROUTER_API_KEY is missing in frontend/.env.local.', 500)
 
@@ -104,9 +117,10 @@ async function callLLM(system: string, user: string, maxTokens: number): Promise
 /** Pull the first JSON object out of a model reply, tolerating fences, prose and trailing commas. */
 export function extractJson(text: string): unknown {
     let t = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
-    const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i)
-    if (fence) t = fence[1].trim()
-    else t = t.replace(/^```(?:json)?/i, '') // unterminated fence (reply was cut off)
+    // Skip to a fence that opens before the JSON. Its end is not searched for: the strings inside the JSON
+    // may hold code fences of their own, and the last "}" marks the end anyway.
+    const fence = t.match(/```(?:json)?\s*(?=\{)/i)
+    if (fence?.index !== undefined && !/\{\s*"/.test(t.slice(0, fence.index))) t = t.slice(fence.index + fence[0].length)
     const start = t.indexOf('{')
     if (start === -1) throw new Error('no JSON object in reply')
     const end = t.lastIndexOf('}')
@@ -170,14 +184,15 @@ function closeTruncatedJson(text: string): string {
 }
 
 /** Ask for JSON, validate with zod, retry when the model wanders off. */
-async function askJson<T>(opts: {
+export async function askJson<T>(opts: {
     system: string
     user: string
     schema: z.ZodType<T, z.ZodTypeDef, any>
     maxTokens?: number
     isUsable?: (v: T) => boolean
 }): Promise<{ value: T; model: string }> {
-    const system = `${opts.system}\n\nRespond with ONE valid JSON object only. No markdown fences, no commentary before or after.`
+    const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })
+    const system = `${opts.system}\n\nToday is ${today}. Respond with ONE valid JSON object only. No markdown fences, no commentary before or after.`
     let lastErr = 'unknown error'
     for (let attempt = 0; attempt < 2; attempt++) {
         const { text, model } = await callLLM(
@@ -215,10 +230,10 @@ export function parseFileBlocks(text: string) {
 
 /* ───────────────────────── lenient schema helpers ───────────────────────── */
 
-const str = (d = '') => z.preprocess(v => (v == null ? d : typeof v === 'string' ? v : String(v)), z.string())
-const num = (d = 0) => z.preprocess(v => { const n = Number(v); return Number.isFinite(n) ? n : d }, z.number())
-const arr = <T extends z.ZodTypeAny>(item: T) => z.preprocess(v => (Array.isArray(v) ? v : []), z.array(item))
-const strArr = arr(str())
+export const str = (d = '') => z.preprocess(v => (v == null ? d : typeof v === 'string' ? v : String(v)), z.string())
+export const num = (d = 0) => z.preprocess(v => { const n = Number(v); return Number.isFinite(n) ? n : d }, z.number())
+export const arr = <T extends z.ZodTypeAny>(item: T) => z.preprocess(v => (Array.isArray(v) ? v : []), z.array(item))
+export const strArr = arr(str())
 
 const Flashcard = z.object({ q: str(), a: str() })
 
@@ -244,6 +259,41 @@ const Mcq = z.object({
 })
 const validMcqs = (qs: { question: string; options: string[]; answer: number }[]) =>
     qs.filter(q => q.question && q.options.length >= 2 && q.answer >= 0 && q.answer < q.options.length)
+
+/** Models tend to put the right option first. Mix the options unless a text refers to one by its place. */
+function shuffled<T extends { options: string[]; answer: number; explanation?: string }>(q: T): T {
+    if (/\b(all|none|both|neither) of (these|the above)\b|\b(option|both) [A-D]\b/i.test([...q.options, q.explanation ?? ''].join(' | '))) return q
+    const order = q.options.map((_, i) => i)
+    for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]]
+    }
+    return { ...q, options: order.map(i => q.options[i]), answer: order.indexOf(q.answer) }
+}
+
+/**
+ * Free models sometimes mark the wrong option. A second call solves the questions without seeing the key;
+ * questions where the two disagree are dropped. If the check itself fails, the questions are kept unchecked.
+ */
+async function checkedMcqs<T extends { question: string; options: string[]; answer: number }>(questions: T[]): Promise<{ questions: T[]; checked: boolean }> {
+    try {
+        const { value } = await askJson({
+            system: 'You are a careful examiner who solves multiple-choice questions. Work each one out before you choose.',
+            user: `${questions.map((q, i) => `${i + 1}. ${q.question}\n${q.options.map((o, k) => `   ${String.fromCharCode(65 + k)}) ${o}`).join('\n')}`).join('\n')}
+
+Return JSON: {"solved": [{"n": 1, "working": "short working", "answer": "A"}]}
+One entry per question. Judge every option, not only the first that fits. Use "answer": "X" if no option is correct, if more than one could be defended, or if two options mean the same thing (for example 5 Pa and 5 N/m²).`,
+            schema: z.object({ solved: arr(z.object({ n: num(), working: str(), answer: str() })) }),
+            maxTokens: 500 + questions.length * 110,
+            isUsable: v => v.solved.length >= questions.length * 0.8,
+        })
+        const key = new Map(value.solved.map(s => [s.n, s.answer.trim().toUpperCase().charCodeAt(0) - 65]))
+        return { questions: questions.filter((q, i) => key.get(i + 1) === q.answer), checked: true }
+    } catch (e) {
+        console.warn('Answer check skipped:', (e as Error).message)
+        return { questions, checked: false }
+    }
+}
 
 /* ───────────────────────── academic sources (OpenAlex, Crossref fallback) ───────────────────────── */
 
@@ -423,15 +473,15 @@ export function autoSchedule(deadlines: DeadlineInput[], startDate: string, hour
 
 /* ───────────────────────── per-tool runners ───────────────────────── */
 
-type Input = Record<string, any>
+export type Input = Record<string, any>
 export type RunResult = { title: string; output: unknown; model: string }
 
 const LEVEL_TEXT: Record<string, string> = {
     school: 'a school student (Class 9-12)', undergraduate: 'an undergraduate student',
     postgraduate: 'a postgraduate student', competitive: 'a student preparing for a competitive exam in India',
 }
-const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n)
-const intIn = (v: unknown, lo: number, hi: number, d: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d }
+export const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n)
+export const intIn = (v: unknown, lo: number, hi: number, d: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d }
 
 const req = (input: Input, ...keys: string[]) => {
     for (const k of keys) if (!String(input[k] ?? '').trim()) throw new AgentError(`Please fill in "${k}".`, 400)
@@ -499,7 +549,8 @@ Write exactly one draft section per question with the heading "Q1", "Q2" and so 
     return `Style: ${input.essayStyle || 'argumentative'} essay.${String(input.position ?? '').trim() ? ` Build it around the student's own view: ${clip(input.position, 800)}` : ''}`
 }
 
-export async function runAgentTool(tool: AgentToolId, input: Input): Promise<RunResult> {
+/** Run a student engine. `reader` says who the result is for when another profession uses it. */
+export async function runBaseTool(tool: BaseToolId, input: Input, reader?: string): Promise<RunResult> {
     switch (tool) {
         case 'exam-prep': {
             req(input, 'subject', 'syllabus')
@@ -565,7 +616,7 @@ Cover up to 10 main topics with 3-5 short points each.`,
 
 Return JSON:
 {"flashcards": [{"q": "question", "a": "short answer"}],
- "quiz": [{"question": "...", "options": ["A","B","C","D"], "answer": 0, "explanation": "one sentence", "topic": "topic"}]}
+ "quiz": [{"question": "...", "options": ["A","B","C","D"], "explanation": "one sentence", "answer": 0, "topic": "topic"}]}
 Give 10 flashcards and 8 quiz questions covering different syllabus topics (answer = 0-based index of the correct option).`,
                     schema: z.object({ flashcards: arr(Flashcard), quiz: arr(Mcq) }),
                     maxTokens: 3000,
@@ -588,7 +639,7 @@ Give 10 flashcards and 8 quiz questions covering different syllabus topics (answ
                     guide: guide?.value.guide || null,
                     notes: notes?.value.notes || [],
                     flashcards: pack?.value.flashcards || [],
-                    quiz: pack ? validMcqs(pack.value.quiz) : [],
+                    quiz: pack ? validMcqs(pack.value.quiz).map(shuffled) : [],
                     ...(missing.length ? { partial: `The AI could not finish the ${missing.join(', ')} this time. Use "New run" to try again.` } : {}),
                 },
                 model: (plan || guide || notes || pack)!.model,
@@ -703,8 +754,8 @@ The draft sections together should be close to ${words} words. Include 5-7 audit
                 gaps: strArr,
                 nextSteps: strArr,
             })
-            const { value, model } = await askJson({
-                system: 'You are a meticulous research librarian and thesis advisor. You only make claims supported by the paper titles and abstracts you are given.',
+            const reply = await askJson({
+                system: `You are a meticulous research librarian${reader ? ` helping ${reader}` : ' and thesis advisor'}. You only make claims supported by the paper titles and abstracts you are given. Name a drug, trial or method only if it appears there, spelled the same way.`,
                 user: `Research question: ${clip(input.question, 600)}
 
 Papers (id | title (year) | citations | abstract):
@@ -715,12 +766,18 @@ Return JSON:
  "themes": [{"name": "theme", "description": "2 sentences", "paperIds": ["W123"]}],
  "insights": [{"paperId": "W123", "insight": "one-sentence key finding relevant to the question"}],
  "gaps": ["open research gap"],
- "nextSteps": ["concrete suggestion for the student's thesis"]}
+ "nextSteps": ["${reader ? 'concrete next step for the reader, supported by these papers' : "concrete suggestion for the student's thesis"}"]}
 Use 3-5 themes; every paper should belong to at least one theme; give an insight for every paper id; 3-5 gaps.`,
                 schema,
                 maxTokens: 5000,
                 isUsable: v => v.themes.length > 0,
+            }).catch((e: unknown) => {
+                // the papers are real search results and useful without the AI's reading of them
+                if (!(e instanceof AgentError)) throw e
+                const value: z.infer<typeof schema> = { summary: `${papers.length} papers were found, but the AI could not summarise them. ${e.message}`, themes: [], insights: [], gaps: [], nextSteps: [] }
+                return { value, model: 'search' }
             })
+            const { value, model } = reply
             return {
                 title: clip(input.question, 80),
                 output: { ...value, papers: papers.map(({ references: _r, ...p }) => p), links, range: [from, to] },
@@ -786,14 +843,16 @@ Difficulty: ${input.difficulty || 'medium'}
 
 Return JSON:
 {"title": "exam title",
- "questions": [{"question": "...", "options": ["...","...","...","..."], "answer": 0, "explanation": "why the answer is correct", "topic": "which topic from the list"}],
+ "questions": [{"question": "...", "options": ["...","...","...","..."], "explanation": "why the answer is correct", "answer": 0, "topic": "which topic from the list"}],
  "rubric": [{"criterion": "...", "description": "how performance is judged"}]}
-Write exactly ${count} questions with 4 options each, answer = 0-based index of the correct option, spread across all topics, and 3-4 rubric criteria.`,
+Write exactly ${count + 2} questions with 4 options each, answer = 0-based index of the correct option, spread across all topics, and 3-4 rubric criteria.`,
                 schema,
                 maxTokens: Math.min(8000, 900 + count * 320),
                 isUsable: v => validMcqs(v.questions).length >= Math.max(3, Math.floor(count * 0.6)),
             })
-            return { title: value.title || clip(input.subject, 80), output: { ...value, questions: validMcqs(value.questions), minutes }, model }
+            const { questions, checked } = await checkedMcqs(value.questions.filter(q => validMcqs([q]).length))
+            if (questions.length < 3) throw new AgentError('The questions did not pass the answer check. Please try again.', 502)
+            return { title: value.title || clip(input.subject, 80), output: { ...value, questions: questions.slice(0, count).map(shuffled), minutes, checked }, model }
         }
 
         case 'code': {
@@ -815,7 +874,7 @@ Return JSON:
  "files": ["relative/path.ext"],
  "tests": [{"name": "test case", "description": "input → expected output"}],
  "runSteps": ["exact command or step to run it"],
- "debug": ${debug ? '{"rootCause": "...", "fix": "what changed", "explanation": "why it works, for a student"}' : 'null'}}
+ "debug": ${debug ? '{"rootCause": "...", "fix": "what changed", "explanation": "why it works"}' : 'null'}}
 ${debug ? 'List the corrected file(s) in "files".' : 'Plan at most 4 files including README.md and one test file.'}`,
                 schema: z.object({
                     summary: str(), requirements: strArr,
@@ -874,7 +933,7 @@ The code must be complete and runnable, not pseudocode.`, 6000)
             let model = 'scheduler'
             try {
                 const r = await askJson({
-                    system: 'You are a study coach who breaks work into clear milestones.',
+                    system: reader ? `You are a productivity coach for ${reader}. You break work into clear milestones.` : 'You are a study coach who breaks work into clear milestones.',
                     user: `Deadlines (index: title, due date, estimated hours, priority):
 ${deadlines.map((d, i) => `${i}: ${d.title}, ${d.date}, ${d.hours}h, ${d.priority}`).join('\n')}
 ${input.goals ? `Other goals: ${clip(input.goals, 600)}` : ''}

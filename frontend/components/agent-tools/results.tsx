@@ -10,8 +10,9 @@ import {
     FileText, Flag, Compass, Workflow,
 } from 'lucide-react'
 import { CodeBlock } from '@/components/chat/code-block'
-import type { AgentToolId } from '@/lib/agent-tools/config'
+import type { Engine } from '@/lib/agent-tools/config'
 import { Card, Tabs, Bullets, Empty, CopyButton, DownloadButton, Flashcards, McqQuiz, type Mcq, type QuizAttempt } from './widgets'
+import { PaperView, ReportView, SlidesView } from './pro-results'
 
 export type ResultProps = {
     output: any
@@ -21,15 +22,29 @@ export type ResultProps = {
     rerun: (inputPatch: Record<string, any>) => void
 }
 
-function Md({ children }: { children: string }) {
+const MD_STYLE = 'text-[14px] leading-relaxed text-slate-700 dark:text-slate-300 [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1 [&_h1]:mb-1 [&_h1]:mt-4 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mb-1 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-3 [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:font-semibold [&_strong]:font-semibold [&_strong]:text-slate-900 dark:[&_strong]:text-white [&_a]:text-violet-600 [&_a]:underline dark:[&_a]:text-violet-300 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_blockquote]:pl-3 [&_table]:my-3 [&_table]:block [&_table]:overflow-x-auto [&_th]:border [&_th]:border-slate-200 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left dark:[&_th]:border-white/10 [&_td]:border [&_td]:border-slate-200 [&_td]:px-2.5 [&_td]:py-1.5 dark:[&_td]:border-white/10 [&>:first-child]:mt-0 [&>:last-child]:mb-0'
+
+export function Md({ children }: { children: string }) {
     return (
-        <div className="prose prose-sm max-w-none text-slate-700 dark:prose-invert dark:text-slate-300 prose-p:leading-relaxed">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{children}</ReactMarkdown>
+        <div className={MD_STYLE}>
+            <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                    pre: ({ children: block }) => {
+                        const code = (Array.isArray(block) ? block[0] : block) as { props?: { className?: string; children?: ReactNode } } | undefined
+                        const value = String(code?.props?.children ?? '').replace(/\n$/, '')
+                        return <div data-code={value}><CodeBlock language={/language-([\w+#-]+)/.exec(code?.props?.className || '')?.[1] || 'text'} value={value} /></div>
+                    },
+                    code: ({ children: text }) => <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] dark:bg-white/10">{text}</code>,
+                }}
+            >
+                {children}
+            </ReactMarkdown>
         </div>
     )
 }
 
-const toggle = (list: string[] = [], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])
+export const toggle = (list: string[] = [], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])
 
 function Progress({ value, label }: { value: number; label?: string }) {
     return (
@@ -42,7 +57,7 @@ function Progress({ value, label }: { value: number; label?: string }) {
     )
 }
 
-function CheckRow({ done, onClick, children, meta }: { done: boolean; onClick: () => void; children: ReactNode; meta?: ReactNode }) {
+export function CheckRow({ done, onClick, children, meta }: { done: boolean; onClick: () => void; children: ReactNode; meta?: ReactNode }) {
     return (
         <button onClick={onClick} className="flex w-full items-start gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-white/[0.04]">
             {done ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-500" /> : <Circle size={18} className="mt-0.5 shrink-0 text-slate-300 dark:text-slate-600" />}
@@ -441,7 +456,8 @@ function PaperList({ papers, insights }: { papers: any[]; insights?: Record<stri
 const THEME_COLORS = ['#7c3aed', '#2563eb', '#0d9488', '#d97706', '#db2777', '#4f46e5']
 
 function Literature({ output }: ResultProps) {
-    const [tab, setTab] = useState<'synthesis' | 'papers' | 'map' | 'gaps'>('synthesis')
+    const noSynthesis = !output.themes?.length // papers were found but the AI was unavailable
+    const [tab, setTab] = useState<'synthesis' | 'papers' | 'map' | 'gaps'>(noSynthesis ? 'papers' : 'synthesis')
     const papers: any[] = output.papers || []
     const insights = Object.fromEntries((output.insights || []).map((x: any) => [x.paperId, x.insight]))
     const [sort, setSort] = useState<'relevance' | 'cited' | 'year'>('relevance')
@@ -466,6 +482,7 @@ function Literature({ output }: ResultProps) {
                     </div>
                 </>
             )}
+            {tab === 'papers' && noSynthesis && <p className="flex gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[13.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"><AlertTriangle size={15} className="mt-0.5 shrink-0" />{output.summary}</p>}
             {tab === 'papers' && (
                 <Card action={
                     <select value={sort} onChange={e => setSort(e.target.value as any)} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1 text-xs dark:border-white/10">
@@ -479,7 +496,7 @@ function Literature({ output }: ResultProps) {
             {tab === 'gaps' && (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <Card title="Research gaps" icon={<AlertTriangle size={16} className="text-amber-500" />}><Bullets items={output.gaps || []} /></Card>
-                    <Card title="Next steps for your thesis" icon={<Target size={16} className="text-emerald-500" />}><Bullets items={output.nextSteps || []} /></Card>
+                    <Card title="Next steps" icon={<Target size={16} className="text-emerald-500" />}><Bullets items={output.nextSteps || []} /></Card>
                 </div>
             )}
         </div>
@@ -773,7 +790,7 @@ function Schedule({ output, state, update }: ResultProps) {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">Day-by-day schedule</h3>
-                <DownloadButton name="study-schedule.ics" content={buildIcs(output)} type="text/calendar" label="Add to calendar (.ics)" />
+                <DownloadButton name="schedule.ics" content={buildIcs(output)} type="text/calendar" label="Add to calendar (.ics)" />
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {days.map((day: any) => (
@@ -799,7 +816,8 @@ function Schedule({ output, state, update }: ResultProps) {
     )
 }
 
-export const RESULT_VIEWS: Record<AgentToolId, (p: ResultProps) => ReactNode> = {
+export const RESULT_VIEWS: Record<Engine, (p: ResultProps) => ReactNode> = {
     'exam-prep': ExamPrep, tutor: Tutor, research: Research, literature: Literature,
     notes: Notes, 'mock-exam': MockExam, code: Code, schedule: Schedule,
+    report: ReportView, slides: SlidesView, paper: PaperView,
 }

@@ -1,13 +1,20 @@
-// Client-safe definitions for the eight Student Agent tools: identity, steps and input form.
-// Server-side prompts and schemas live in ./server.ts.
+// Client-safe definitions of every agent: identity, steps and input form.
+// The eight student agents are here; the other professions' agents are in ./pro-tools.ts.
+// Server-side prompts and schemas live in ./server.ts and ./pro-server.ts.
+import { PRO_TOOLS, PRO_TOOL_IDS, type ProDef, type ProEngine, type ProToolId } from './pro-tools'
 
-export const AGENT_TOOL_IDS = [
+export const BASE_TOOL_IDS = [
     'exam-prep', 'tutor', 'research', 'literature', 'notes', 'mock-exam', 'code', 'schedule',
 ] as const
-export type AgentToolId = (typeof AGENT_TOOL_IDS)[number]
+export type BaseToolId = (typeof BASE_TOOL_IDS)[number]
+export type AgentToolId = BaseToolId | ProToolId
+/** Which runner and result view an agent uses. */
+export type Engine = BaseToolId | ProEngine
+
+export const AGENT_TOOL_IDS: AgentToolId[] = [...BASE_TOOL_IDS, ...PRO_TOOL_IDS]
 
 export const isAgentToolId = (v: unknown): v is AgentToolId =>
-    typeof v === 'string' && (AGENT_TOOL_IDS as readonly string[]).includes(v)
+    typeof v === 'string' && (AGENT_TOOL_IDS as string[]).includes(v)
 
 export type FieldOption = { value: string; label: string }
 /** Show a field only while other fields have these values, e.g. { type: 'report' }. */
@@ -35,7 +42,6 @@ export type AgentToolConfig = {
     title: string
     short: string
     desc: string
-    cta: string
     runLabel: string
     steps: string[]
     accent: string // tailwind gradient for the header
@@ -43,6 +49,9 @@ export type AgentToolConfig = {
     example: Record<string, unknown>
     /** Different examples per value of one field; `example` covers the values not listed. */
     exampleFor?: { field: string; values: Record<string, Record<string, unknown>> }
+    engine: Engine
+    exampleDeadlines?: ProDef['exampleDeadlines']
+    notice?: string
 }
 
 const DOC_ACCEPT = '.pdf,.docx,.txt,.md,.markdown,.csv'
@@ -54,13 +63,12 @@ const LEVELS: FieldOption[] = [
     { value: 'competitive', label: 'Competitive exam (JEE / NEET / UPSC…)' },
 ]
 
-export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
+const BASE_TOOLS: Record<BaseToolId, Omit<AgentToolConfig, 'engine'>> = {
     'exam-prep': {
         id: 'exam-prep',
         title: 'Autonomous Exam Prep Agent',
         short: 'Exam Prep',
         desc: 'Builds a day-by-day study plan, active-recall notes, flashcards and an adaptive test from your syllabus.',
-        cta: 'Launch Agent',
         runLabel: 'Build my exam plan',
         steps: ['Analyze syllabus', 'Schedule tasks', 'Write recall notes', 'Generate mock test'],
         accent: 'from-violet-600 to-indigo-600',
@@ -83,7 +91,6 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         title: 'Step-by-Step Tutor Agent',
         short: 'Tutor',
         desc: 'Guides you through a STEM problem with progressive hints and practice, without giving the answer away.',
-        cta: 'Deploy Tutor',
         runLabel: 'Start tutoring',
         steps: ['Diagnose doubt', 'Plan hint progression', 'Build practice'],
         accent: 'from-emerald-500 to-teal-600',
@@ -102,7 +109,6 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         title: 'Research & Assignment Agent',
         short: 'Research',
         desc: 'Finds real academic sources, then outlines and drafts your assignment with citations and a quality audit.',
-        cta: 'Start Research Agent',
         runLabel: 'Research & draft',
         steps: ['Search real sources', 'Outline', 'Draft & cite', 'Quality audit'],
         accent: 'from-blue-500 to-indigo-600',
@@ -163,7 +169,6 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         title: 'Deep Thesis & Literature Agent',
         short: 'Literature',
         desc: 'Searches a real academic index (OpenAlex), maps who cites whom and synthesizes themes and research gaps.',
-        cta: 'Deep Search',
         runLabel: 'Run deep search',
         steps: ['Query repositories', 'Map citations', 'Synthesize findings', 'Find research gaps'],
         accent: 'from-violet-500 to-fuchsia-600',
@@ -180,7 +185,6 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         title: 'Adaptive Note-Taking Agent',
         short: 'Notes',
         desc: 'Turns lecture text, slides or documents into structured notes, a concept map, flashcards and recall questions.',
-        cta: 'Analyze Materials',
         runLabel: 'Make my notes',
         steps: ['Parse material', 'Structure notes', 'Map concepts', 'Generate flashcards'],
         accent: 'from-amber-500 to-orange-600',
@@ -198,7 +202,6 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         title: 'AI Mock & Assessment Agent',
         short: 'Mock Exam',
         desc: 'Generates a syllabus-matched timed mock exam, grades it instantly and builds a revision set for weak topics.',
-        cta: 'Run Mock Exam',
         runLabel: 'Generate mock exam',
         steps: ['Match rubric', 'Generate exam', 'Grade & revise'],
         accent: 'from-rose-500 to-pink-600',
@@ -218,7 +221,6 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         title: 'AI Code & Software Agent',
         short: 'Code',
         desc: 'Plans, builds, tests and explains software step by step, or finds the root cause of a bug and fixes it.',
-        cta: 'Launch Coding Agent',
         runLabel: 'Run coding agent',
         steps: ['Requirements', 'Architecture', 'Code & tests', 'Debug & explain'],
         accent: 'from-cyan-500 to-blue-600',
@@ -237,7 +239,6 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         title: 'Autonomous Schedule & Goal Planner',
         short: 'Planner',
         desc: 'Takes your deadlines and free hours, auto-schedules study blocks, sets milestones and exports reminders to your calendar.',
-        cta: 'Schedule Agent',
         runLabel: 'Build my schedule',
         steps: ['Sync deadlines', 'Auto-schedule', 'Set milestones', 'Adaptive reminders'],
         accent: 'from-green-500 to-emerald-600',
@@ -251,7 +252,21 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
             { name: 'goals', label: 'Other goals (optional)', type: 'textarea', rows: 2, placeholder: 'e.g. Revise 1 chapter of maths daily, practise coding 30 min' },
         ],
         example: { hoursPerDay: 3, restDay: '0', goals: 'Practise coding 30 minutes daily' },
+        exampleDeadlines: [
+            { title: 'Physics lab report', inDays: 4, hours: 6, priority: 'high' },
+            { title: 'Maths unit test', inDays: 9, hours: 10, priority: 'medium' },
+            { title: 'History project presentation', inDays: 13, hours: 8, priority: 'low' },
+        ],
     },
 }
 
-export const AGENT_TOOL_LIST = AGENT_TOOL_IDS.map(id => AGENT_TOOLS[id])
+const ACCENTS: Record<ProDef['tone'], string> = {
+    violet: 'from-violet-600 to-indigo-600', emerald: 'from-emerald-500 to-teal-600', blue: 'from-blue-500 to-indigo-600',
+    fuchsia: 'from-violet-500 to-fuchsia-600', amber: 'from-amber-500 to-orange-600', rose: 'from-rose-500 to-pink-600',
+    cyan: 'from-cyan-500 to-blue-600', green: 'from-green-500 to-emerald-600',
+}
+
+export const AGENT_TOOLS = Object.fromEntries([
+    ...BASE_TOOL_IDS.map(id => [id, { ...BASE_TOOLS[id], engine: id }]),
+    ...PRO_TOOL_IDS.map(id => [id, { ...PRO_TOOLS[id], id, accent: ACCENTS[PRO_TOOLS[id].tone] }]),
+]) as Record<AgentToolId, AgentToolConfig>

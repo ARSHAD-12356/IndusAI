@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { LogoMark } from '@/components/brand/Logo'
 import { createRecognizer, unlockSpeech } from '@/lib/speech'
+import { savedLanguage } from './LanguagePicker'
 import { ModelPicker } from './ModelPicker'
 
 const ease = [0.16, 1, 0.3, 1] as const
@@ -98,11 +99,14 @@ export function ChatComposer(p: ComposerProps) {
     useEffect(() => () => dictation.current?.abort(), [])
     const dictate = () => {
         if (dictation.current) { dictation.current.stop(); return }
-        const rec = createRecognizer(localStorage.getItem('talkLang') === 'hi-IN' ? 'hi-IN' : 'en-IN')
+        const rec = createRecognizer(savedLanguage()?.speech ?? (localStorage.getItem('talkLang') === 'hi-IN' ? 'hi-IN' : 'en-IN'))
         if (!rec) { window.alert('Voice typing needs Chrome, Edge or Safari.'); return }
         const before = p.value ? p.value.trimEnd() + ' ' : ''
         rec.onresult = (e: any) => p.onChange(before + Array.from(e.results as ArrayLike<any>).map(r => r[0].transcript).join(''))
-        rec.onerror = (e: any) => { if (e.error === 'not-allowed') window.alert('Microphone access is blocked. Allow it in your browser’s site settings.') }
+        rec.onerror = (e: any) => {
+            if (e.error === 'not-allowed') window.alert('Microphone access is blocked. Allow it in your browser’s site settings.')
+            if (e.error === 'language-not-supported') window.alert('This browser cannot type this language by voice yet. Please type it instead.')
+        }
         rec.onend = () => { dictation.current = null; setDictating(false) }
         dictation.current = rec
         setDictating(true)
@@ -201,6 +205,7 @@ export function ChatComposer(p: ComposerProps) {
 
                     <textarea
                         ref={ref}
+                        dir="auto"
                         rows={1}
                         value={p.value}
                         onChange={(e) => p.onChange(e.target.value)}

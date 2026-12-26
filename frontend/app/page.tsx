@@ -5,6 +5,7 @@ import { HeroSection } from '@/components/sections/hero'
 import { PromoBar } from '@/components/promo-bar'
 import { SmoothScroll } from '@/components/landing/SmoothScroll'
 import { AgentsSection } from '@/components/landing/AgentsSection'
+import { LanguagesSection } from '@/components/landing/LanguagesSection'
 import { HowItWorks } from '@/components/landing/HowItWorks'
 import { WorkspaceZoom } from '@/components/landing/WorkspaceZoom'
 import { FeaturesBento } from '@/components/landing/FeaturesBento'
@@ -21,6 +22,7 @@ export default function Home() {
       <main className="mt-0">
         <HeroSection />
         <AgentsSection />
+        <LanguagesSection />
         <HowItWorks />
         <WorkspaceZoom />
         <FeaturesBento />

@@ -2,7 +2,7 @@
 export type TalkLang = 'en-IN' | 'hi-IN'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function createRecognizer(lang: TalkLang): any | null {
+export function createRecognizer(lang: string): any | null {
     if (typeof window === 'undefined') return null
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
@@ -63,7 +63,7 @@ const MALE = /\b(male|man|ravi|prabhat|madhur|hemant|aarav|kunal|rehaan|arjun|ri
 const genderOf = (v: SpeechSynthesisVoice): TalkVoice | null => FEMALE.test(v.name) ? 'female' : MALE.test(v.name) ? 'male' : null
 
 /** The best voice on this device. Without a real match, `pitch` moves another voice towards the one asked for. */
-export function pickVoice(lang: TalkLang, want: TalkVoice): { voice?: SpeechSynthesisVoice; pitch: number; exact: boolean } {
+export function pickVoice(lang: string, want: TalkVoice): { voice?: SpeechSynthesisVoice; pitch: number; exact: boolean } {
     const voices = window.speechSynthesis?.getVoices() ?? []
     const score = (v: SpeechSynthesisVoice) => {
         const l = v.lang.replace('_', '-')

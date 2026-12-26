@@ -8,7 +8,8 @@ import {
     Sparkles, Loader2, History, Trash2, Upload, Plus, X, Moon, Sun, Wand2, RotateCcw,
     CheckCircle2, AlertCircle, PanelLeftOpen, Menu, FileText, RefreshCw, Eye, EyeOff,
 } from 'lucide-react'
-import { AGENT_TOOLS, AGENT_TOOL_LIST, visibleFields, type AgentToolId, type Field, type DeadlineInput } from '@/lib/agent-tools/config'
+import { AGENT_TOOLS, visibleFields, type AgentToolId, type Field, type DeadlineInput } from '@/lib/agent-tools/config'
+import { fillWords, workspaceFor, type WorkspaceUser } from '@/lib/agent-tools/workspaces'
 import { AGENT_RESET, RUNS_CHANGED } from '@/components/agent/useAgentStats'
 import { useOpenAgentMenu } from './AgentToolsShell'
 import { RESULT_VIEWS } from './results'
@@ -30,20 +31,17 @@ function defaults(tool: AgentToolId): Record<string, any> {
     return v
 }
 
-function example(tool: AgentToolId, current: Record<string, any>) {
-    const { example: common, exampleFor: by } = AGENT_TOOLS[tool]
+function example(tool: AgentToolId, current: Record<string, any>, user: WorkspaceUser) {
+    const { example: common, exampleFor: by, exampleDeadlines } = AGENT_TOOLS[tool]
     // keep the chosen type and show an example that suits it
     const base: Record<string, any> = by
         ? { ...defaults(tool), ...(by.values[current[by.field]] ?? common), [by.field]: current[by.field] }
         : { ...defaults(tool), ...common }
-    if (tool === 'schedule') {
+    if (exampleDeadlines) {
         base.startDate = todayIso()
-        base.deadlines = [
-            { title: 'Physics lab report', date: plusDays(4), hours: 6, priority: 'high' },
-            { title: 'Maths unit test', date: plusDays(9), hours: 10, priority: 'medium' },
-            { title: 'History project presentation', date: plusDays(13), hours: 8, priority: 'low' },
-        ]
+        base.deadlines = exampleDeadlines.map(({ inDays, ...d }) => ({ ...d, date: plusDays(inDays) }))
     }
+    for (const k in base) if (typeof base[k] === 'string') base[k] = fillWords(base[k], user)
     return base
 }
 
@@ -53,7 +51,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
     const openMenu = useOpenAgentMenu()
     const { resolvedTheme, setTheme } = useTheme()
     const [mounted, setMounted] = useState(false)
-    const [user, setUser] = useState<{ id: string; name?: string } | null>(null)
+    const [user, setUser] = useState<{ id: string; name?: string; profession?: string; specialization?: string } | null>(null)
     const [values, setValues] = useState<Record<string, any>>(() => defaults(tool))
     const [status, setStatus] = useState<'idle' | 'running' | 'error' | 'done'>('idle')
     const [error, setError] = useState('')
@@ -142,7 +140,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                 return f.type === 'file' ? `Please upload your ${f.label.toLowerCase()} file.` : `Please fill in "${f.label}".`
             }
         }
-        if (tool === 'code' && values.mode === 'debug' && !String(values.code || '').trim()) return 'Paste the code you want debugged.'
+        if (cfg.engine === 'code' && values.mode === 'debug' && !String(values.code || '').trim()) return 'Paste the code you want debugged.'
         if (tool === 'research' && values.type === 'assignment' && !String(values.assignmentFile || '').trim() && !String(values.questions || '').trim()) return 'Upload your assignment file or type its questions.'
         return ''
     }
@@ -164,7 +162,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
             const r = await fetch('/api/agent-tools/run', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId: user.id, tool, input }),
+                body: JSON.stringify({ userId: user.id, tool, input, profile: { profession: user.profession, specialization: user.specialization } }),
             })
             const j = await r.json().catch(() => ({}))
             if (!r.ok) throw new Error(j.error || 'The agent could not finish. Please try again.')
@@ -237,7 +235,8 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
         }
     }
 
-    const View = RESULT_VIEWS[tool]
+    const View = RESULT_VIEWS[cfg.engine]
+    const workspace = workspaceFor(user)
     const fmtDate = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
     return (
@@ -253,7 +252,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                         className="min-w-0 max-w-[60vw] truncate lg:hidden rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 text-sm font-medium dark:border-white/10 dark:bg-[#0b0a17]"
                         aria-label="Switch agent"
                     >
-                        {AGENT_TOOL_LIST.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+                        {(workspace?.tools ?? [tool]).map(id => <option key={id} value={id}>{AGENT_TOOLS[id].title}</option>)}
                     </select>
                     <div className="ml-auto">
                         {mounted && (
@@ -269,7 +268,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                 {/* hero */}
                 <div className={`relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br ${cfg.accent} p-6 text-white shadow-xl sm:p-8`}>
                     <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
-                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-white/75"><Sparkles size={13} /> Student AI Agent</p>
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-white/75"><Sparkles size={13} /> {workspace?.label} AI Agent</p>
                     <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{cfg.title}</h1>
                     <p className="mt-2 max-w-2xl text-[15px] text-white/85">{cfg.desc}</p>
                     <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
@@ -288,7 +287,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                             <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
                                 <div className="mb-4 flex items-center justify-between">
                                     <h2 className="font-semibold">Give the agent its goal</h2>
-                                    <button onClick={() => { setValues(example(tool, values)); setError(''); if (status === 'error') setStatus('idle') }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-violet-600 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10">
+                                    <button onClick={() => { setValues(example(tool, values, user)); setError(''); if (status === 'error') setStatus('idle') }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-violet-600 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10">
                                         <Wand2 size={13} /> Try an example
                                     </button>
                                 </div>
@@ -296,7 +295,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                                     {visibleFields(tool, values).map(f => (
                                         <FieldInput
                                             key={f.name}
-                                            field={f}
+                                            field={'placeholder' in f && f.placeholder ? { ...f, placeholder: fillWords(f.placeholder, user) } : f}
                                             value={values[f.name]}
                                             uploading={uploading === f.name}
                                             onUpload={file => upload(f.name, file)}
@@ -399,6 +398,11 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                                             </button>
                                         </div>
                                     </div>
+                                    {cfg.notice && (
+                                        <p className="mb-4 flex gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[13.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                                            <AlertCircle size={16} className="mt-0.5 shrink-0" />{cfg.notice}
+                                        </p>
+                                    )}
                                     <View output={run.output} input={run.input} state={run.state} update={update} rerun={rerun} />
                                 </motion.div>
                             )}
@@ -495,7 +499,7 @@ function FieldInput({ field: f, value, onChange, onUpload, uploading, fileInfo, 
         )
     }
     if (f.type === 'number') {
-        return <label className={span}>{label}<input type="number" min={f.min} max={f.max} value={value} onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} className={inputCls} /></label>
+        return <label className={span}>{label}<input type="number" step="any" min={f.min} max={f.max} value={value} onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} className={inputCls} /></label>
     }
     if (f.type === 'date') {
         return <label className={span}>{label}<input type="date" value={value} onChange={e => onChange(e.target.value)} className={inputCls} /></label>

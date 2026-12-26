@@ -1,5 +1,5 @@
-// Professions a user can pick at signup. Each one will get its own Agent Mode UI;
-// for now only "student" has one.
+// Professions a user can pick at signup. Each one has its own agents in Agent Mode:
+// see lib/agent-tools/workspaces.ts.
 export const PROFESSIONS = [
     { value: 'student', label: 'Student' },
     { value: 'doctor', label: 'Doctor' },

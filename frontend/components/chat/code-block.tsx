@@ -20,7 +20,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, value }) => {
   }
 
   return (
-    <div className="relative group my-4 rounded-xl overflow-hidden border border-border bg-[#1e1e1e]">
+    <div dir="ltr" className="relative group my-4 rounded-xl overflow-hidden border border-border bg-[#1e1e1e]">
       <div className="flex items-center justify-between px-4 py-2 bg-[#2d2d2d] border-b border-border">
         <div className="flex items-center gap-2">
           <Code size={14} className="text-muted-foreground" />
