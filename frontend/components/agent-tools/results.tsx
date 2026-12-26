@@ -7,6 +7,7 @@ import { motion } from 'framer-motion'
 import {
     CheckCircle2, Circle, Lightbulb, Lock, ExternalLink, AlertTriangle, BookOpen, Quote, Network,
     FileCode2, Play, Bug, CalendarDays, Bell, Target, Sparkles, ListChecks, GraduationCap, Clock,
+    FileText, Flag, Compass, Workflow,
 } from 'lucide-react'
 import { CodeBlock } from '@/components/chat/code-block'
 import type { AgentToolId } from '@/lib/agent-tools/config'
@@ -53,17 +54,145 @@ function CheckRow({ done, onClick, children, meta }: { done: boolean; onClick: (
 
 /* ───────── 1. Exam prep ───────── */
 
-function ExamPrep({ output, state, update }: ResultProps) {
+type Phase = { phase: string; days: string; goal: string; topics: string[] }
+
+/** "1-3" / "4" / "Day 5–7" → [from, to] day numbers */
+function dayRange(days: string): [number, number] | null {
+    const nums = String(days).match(/\d+/g)?.map(Number) || []
+    if (!nums.length) return null
+    return [Math.min(...nums), Math.max(...nums)]
+}
+
+const WEIGHT_STYLE: Record<string, string> = {
+    high: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
+    medium: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+    low: 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300',
+}
+const PHASE_TONES = [
+    'from-violet-500 to-indigo-500', 'from-sky-500 to-cyan-500', 'from-emerald-500 to-teal-500',
+    'from-amber-500 to-orange-500', 'from-fuchsia-500 to-pink-500',
+]
+
+/** Flow diagram of the study workflow: syllabus → phases → exam day, with live progress per phase. */
+function WorkflowDiagram({ phases, plan, done, fileName, subject }: { phases: Phase[]; plan: any[]; done: string[]; fileName?: string; subject: string }) {
+    const phaseProgress = (p: Phase) => {
+        const r = dayRange(p.days)
+        if (!r) return null
+        const ids = plan.flatMap((d, i) => ((d.day ?? i + 1) >= r[0] && (d.day ?? i + 1) <= r[1] ? (d.tasks || []).map((_: any, j: number) => `${i}-${j}`) : []))
+        return ids.length ? Math.round((ids.filter(id => done.includes(id)).length / ids.length) * 100) : null
+    }
+    const Arrow = () => (
+        <div className="flex shrink-0 items-center justify-center text-slate-300 dark:text-slate-600" aria-hidden>
+            <svg className="h-7 w-4 lg:hidden" viewBox="0 0 16 28"><path d="M8 0v22" stroke="currentColor" strokeWidth="2" strokeDasharray="3 3" /><path d="M3 18l5 6 5-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <svg className="hidden h-4 w-8 lg:block" viewBox="0 0 32 16"><path d="M0 8h26" stroke="currentColor" strokeWidth="2" strokeDasharray="3 3" /><path d="M22 3l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </div>
+    )
+    const endNode = (icon: ReactNode, title: string, sub: string) => (
+        <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 lg:w-40 lg:flex-col lg:justify-center lg:text-center dark:border-white/15 dark:bg-white/[0.03]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 shadow-sm dark:bg-white/10 dark:text-slate-200">{icon}</span>
+            <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-800 dark:text-white">{title}</p>
+                <p className="truncate text-xs text-slate-500 dark:text-slate-400" title={sub}>{sub}</p>
+            </div>
+        </div>
+    )
+    if (!phases.length) return <Empty>No workflow was generated for this run.</Empty>
+    return (
+        <div className="overflow-x-auto pb-2">
+            <div className="flex flex-col items-stretch lg:min-w-max lg:flex-row lg:items-center">
+                {endNode(<FileText size={17} />, 'Syllabus', fileName || subject)}
+                {phases.map((p, i) => {
+                    const pct = phaseProgress(p)
+                    return (
+                        <div key={i} className="flex flex-col items-stretch lg:flex-row lg:items-center">
+                            <Arrow />
+                            <motion.div
+                                initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}
+                                className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm lg:w-60 dark:border-white/10 dark:bg-white/[0.04]"
+                            >
+                                <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${PHASE_TONES[i % PHASE_TONES.length]}`} />
+                                <div className="flex items-center gap-2">
+                                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-[11px] font-bold text-white ${PHASE_TONES[i % PHASE_TONES.length]}`}>{i + 1}</span>
+                                    <p className="min-w-0 flex-1 text-sm font-semibold text-slate-900 dark:text-white">{p.phase}</p>
+                                </div>
+                                <p className="mt-1 text-xs font-medium text-violet-600 dark:text-violet-300">Day {String(p.days).replace(/\s*-\s*/, '–')}</p>
+                                {p.goal && <p className="mt-2 text-[13px] leading-snug text-slate-600 dark:text-slate-300">{p.goal}</p>}
+                                {!!p.topics?.length && (
+                                    <div className="mt-2.5 flex flex-wrap gap-1">
+                                        {p.topics.slice(0, 5).map((t, k) => <span key={k} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-white/10 dark:text-slate-300">{t}</span>)}
+                                    </div>
+                                )}
+                                {pct !== null && (
+                                    <div className="mt-3">
+                                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10"><div className={`h-full rounded-full bg-gradient-to-r ${PHASE_TONES[i % PHASE_TONES.length]}`} style={{ width: `${pct}%` }} /></div>
+                                        <p className="mt-1 text-[11px] text-slate-400">{pct}% done</p>
+                                    </div>
+                                )}
+                            </motion.div>
+                        </div>
+                    )
+                })}
+                <Arrow />
+                {endNode(<Flag size={17} />, 'Exam day', 'You are ready')}
+            </div>
+        </div>
+    )
+}
+
+function ExamGuide({ guide }: { guide: any }) {
+    if (!guide) return <Empty>The exam guide could not be generated this time. Use "New run" to try again.</Empty>
+    const topics: any[] = guide.priorityTopics || []
+    return (
+        <div className="space-y-4">
+            {guide.strategy && (
+                <Card title="How to prepare" icon={<Compass size={16} className="text-violet-500" />}>
+                    <p className="text-[14.5px] leading-relaxed text-slate-700 dark:text-slate-300">{guide.strategy}</p>
+                </Card>
+            )}
+            {!!topics.length && (
+                <Card title="Topics by priority" icon={<Target size={16} className="text-rose-500" />}>
+                    <div className="divide-y divide-slate-100 dark:divide-white/10">
+                        {[...topics].sort((a, b) => ['high', 'medium', 'low'].indexOf(a.weight) - ['high', 'medium', 'low'].indexOf(b.weight)).map((t, i) => (
+                            <div key={i} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-start sm:gap-3">
+                                <span className={`w-fit shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${WEIGHT_STYLE[t.weight] || WEIGHT_STYLE.medium}`}>{t.weight}</span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-slate-800 dark:text-white">{t.topic}</p>
+                                    {t.why && <p className="text-[13px] text-slate-500 dark:text-slate-400">{t.why}</p>}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </Card>
+            )}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {!!guide.examTips?.length && <Card title="Exam-day tips" icon={<Lightbulb size={16} className="text-amber-500" />}><Bullets items={guide.examTips} /></Card>}
+                {!!guide.commonMistakes?.length && <Card title="Common mistakes" icon={<AlertTriangle size={16} className="text-rose-500" />}><Bullets items={guide.commonMistakes} /></Card>}
+            </div>
+        </div>
+    )
+}
+
+function ExamPrep({ output, input, state, update }: ResultProps) {
     const plan: any[] = output.plan || []
-    const [tab, setTab] = useState<'plan' | 'notes' | 'cards' | 'test'>(plan.length ? 'plan' : 'notes')
+    const phases: Phase[] = output.workflow || []
+    const guide = output.guide
+    type ExamTab = 'workflow' | 'guide' | 'plan' | 'notes' | 'cards' | 'test'
+    const [tab, setTab] = useState<ExamTab>(phases.length ? 'workflow' : guide ? 'guide' : plan.length ? 'plan' : 'notes')
     const allTasks = plan.flatMap((d, i) => (d.tasks || []).map((_: any, j: number) => `${i}-${j}`))
     const done: string[] = state.done || []
     const md = useMemo(() => [
-        `# ${output.overview ? 'Exam plan' : ''}`, output.overview || '',
-        ...plan.map((d: any) => `\n## Day ${d.day}: ${d.focus}\n${(d.tasks || []).map((t: any) => `- [ ] ${t.title} (${t.minutes} min)`).join('\n')}`),
-        '\n# Recall notes', ...(output.notes || []).map((n: any) => `\n## ${n.topic}\n${n.points.map((p: string) => `- ${p}`).join('\n')}`),
-        '\n# Flashcards', ...(output.flashcards || []).map((f: any) => `- **${f.q}** — ${f.a}`),
-    ].join('\n'), [output, plan])
+        `# Exam prep guide: ${input.subject || ''}`, output.overview || '',
+        ...(phases.length ? ['\n## Workflow', ...phases.map((p, i) => `${i + 1}. **${p.phase}** (Day ${p.days}): ${p.goal}${p.topics?.length ? ` — ${p.topics.join(', ')}` : ''}`)] : []),
+        ...(guide ? [
+            '\n## How to prepare', guide.strategy || '',
+            '\n## Topics by priority', ...(guide.priorityTopics || []).map((t: any) => `- **${t.topic}** (${t.weight}): ${t.why}`),
+            '\n## Exam-day tips', ...(guide.examTips || []).map((t: string) => `- ${t}`),
+            '\n## Common mistakes', ...(guide.commonMistakes || []).map((t: string) => `- ${t}`),
+        ] : []),
+        '\n## Study plan', ...plan.map((d: any) => `\n### Day ${d.day}: ${d.focus}\n${(d.tasks || []).map((t: any) => `- [ ] ${t.title} (${t.minutes} min)`).join('\n')}`),
+        '\n## Recall notes', ...(output.notes || []).map((n: any) => `\n### ${n.topic}\n${(n.points || []).map((p: string) => `- ${p}`).join('\n')}`),
+        '\n## Flashcards', ...(output.flashcards || []).map((f: any) => `- **${f.q}** — ${f.a}`),
+    ].join('\n'), [output, plan, phases, guide, input.subject])
 
     return (
         <div className="space-y-5">
@@ -71,16 +200,24 @@ function ExamPrep({ output, state, update }: ResultProps) {
                 <div className="rounded-2xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-[13.5px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">{output.partial}</div>
             )}
             <Card>
-                <p className="text-[14.5px] leading-relaxed text-slate-700 dark:text-slate-300">{output.overview || 'Your recall pack is ready below.'}</p>
+                <p className="text-[14.5px] leading-relaxed text-slate-700 dark:text-slate-300">{output.overview || 'Your exam prep pack is ready below.'}</p>
                 <div className="mt-4"><Progress value={allTasks.length ? (done.filter(d => allTasks.includes(d)).length / allTasks.length) * 100 : 0} label="Plan completed" /></div>
             </Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <Tabs value={tab} onChange={setTab} tabs={[
+                    { id: 'workflow', label: 'Workflow', count: phases.length }, { id: 'guide', label: 'Exam guide' },
                     { id: 'plan', label: 'Study plan', count: plan.length }, { id: 'notes', label: 'Recall notes', count: (output.notes || []).length },
                     { id: 'cards', label: 'Flashcards', count: (output.flashcards || []).length }, { id: 'test', label: 'Mock test', count: (output.quiz || []).length },
                 ]} />
-                <DownloadButton name="exam-plan.md" content={md} label="Download pack" />
+                <DownloadButton name="exam-prep-guide.md" content={md} label="Download guide" />
             </div>
+            {tab === 'workflow' && (
+                <Card title="Your exam prep workflow" icon={<Workflow size={16} className="text-violet-500" />}>
+                    <WorkflowDiagram phases={phases} plan={plan} done={done} fileName={input.syllabus__file?.name} subject={input.subject || 'Your syllabus'} />
+                    <p className="mt-3 text-xs text-slate-400">Tick tasks in the Study plan tab and each phase fills up here.</p>
+                </Card>
+            )}
+            {tab === 'guide' && <ExamGuide guide={guide} />}
             {tab === 'plan' && (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {plan.map((d: any, i: number) => (
@@ -207,7 +344,8 @@ function Research({ output }: ResultProps) {
             <Card>
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">{output.title}</h2>
                 <p className="mt-2 flex gap-2 text-[14px] italic text-slate-600 dark:text-slate-300"><Quote size={15} className="mt-0.5 shrink-0 text-blue-500" />{output.thesis}</p>
-                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className={`mt-4 grid grid-cols-1 gap-4 ${output.questionCount ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+                    {output.questionCount > 0 && <Stat label="Questions answered" value={String(output.questionCount)} />}
                     <Stat label="Words" value={`${output.wordCount} / ${output.targetWords}`} />
                     <Stat label="Real sources found" value={String((output.sources || []).length)} />
                     <Stat label="Citation style" value={output.style} />
@@ -216,7 +354,7 @@ function Research({ output }: ResultProps) {
             </Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <Tabs value={tab} onChange={setTab} tabs={[{ id: 'draft', label: 'Draft' }, { id: 'outline', label: 'Outline' }, { id: 'sources', label: 'Sources & references' }, { id: 'audit', label: 'Quality audit' }]} />
-                <div className="flex gap-2"><CopyButton text={md} label="Copy all" /><DownloadButton name="assignment.md" content={md} /></div>
+                <div className="flex gap-2"><CopyButton text={md} label="Copy all" /><DownloadButton name={`${(output.type || 'assignment').replace(' ', '-')}.md`} content={md} /></div>
             </div>
             {tab === 'draft' && (
                 <Card>

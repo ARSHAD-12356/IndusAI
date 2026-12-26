@@ -73,3 +73,19 @@ export const isValidSpecialization = (profession: string, specialization: string
     if (!list) return !specialization
     return list.some(s => s.value === specialization)
 }
+
+/** What to show under a user's name, e.g. "Student", "Software Engineer", "Business · Consulting". Empty if unknown. */
+export const professionLabel = (user?: { profession?: string; specialization?: string } | null): string => {
+    const base = PROFESSIONS.find(p => p.value === user?.profession)
+    if (!base) return ''
+    const spec = user?.specialization || ''
+    if (base.value === 'engineer') {
+        return SPECIALIZATIONS.engineer.find(s => s.value === spec && s.value !== 'other')?.label || base.label
+    }
+    if (base.value === 'business') {
+        const [model, type] = spec.split(':')
+        const t = BUSINESS_TYPES[model as BusinessModel]?.find(x => x.value === type && x.value !== 'other')
+        return t ? `Business · ${t.label}` : base.label
+    }
+    return base.label
+}

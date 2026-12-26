@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 
 export const runtime = 'nodejs'
 
-// POST multipart { file } → plain text from a .pdf, .txt or .md upload (max 8 MB)
+// POST multipart { file } → plain text from a .pdf, .docx, .txt or .md upload (max 8 MB)
 export async function POST(req: Request) {
     try {
         const form = await req.formData()
@@ -16,10 +16,13 @@ export async function POST(req: Request) {
             const pdf = await getDocumentProxy(new Uint8Array(await file.arrayBuffer()))
             const out = await extractText(pdf, { mergePages: true })
             text = Array.isArray(out.text) ? out.text.join('\n') : out.text
+        } else if (name.endsWith('.docx')) {
+            const { default: mammoth } = await import('mammoth')
+            text = (await mammoth.extractRawText({ buffer: Buffer.from(await file.arrayBuffer()) })).value
         } else if (/\.(txt|md|markdown|csv|py|js|ts|tsx|jsx|java|c|cpp|cs|go|rb|php|html|css|json)$/.test(name) || file.type.startsWith('text/')) {
             text = await file.text()
         } else {
-            return NextResponse.json({ error: 'Please upload a PDF, TXT or MD file.' }, { status: 415 })
+            return NextResponse.json({ error: 'Please upload a PDF, Word (.docx) or TXT file.' }, { status: 415 })
         }
         text = text.replace(/\u0000/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
         if (!text) return NextResponse.json({ error: 'No readable text found (scanned PDFs are not supported yet).' }, { status: 422 })

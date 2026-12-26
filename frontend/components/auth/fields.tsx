@@ -2,7 +2,7 @@
 
 import { useId, useState, type ComponentType, type InputHTMLAttributes, type ReactNode } from 'react'
 import { motion, AnimatePresence, type Variants } from 'framer-motion'
-import { Eye, EyeOff, ArrowRight, Check, LoaderCircle, TriangleAlert, Info } from 'lucide-react'
+import { Eye, EyeOff, ArrowRight, Check, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { ease } from './AuthShell'
 
 type Icon = ComponentType<{ size?: number; className?: string; strokeWidth?: number }>
@@ -165,45 +165,25 @@ const GoogleIcon = () => (
         <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.28 6.61l4.01 3.1C6.23 6.86 8.88 4.75 12 4.75z" />
     </svg>
 )
-const GithubIcon = () => (
-    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-current" aria-hidden>
-        <path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z" />
-    </svg>
-)
 
-/** Google / GitHub buttons. OAuth isn't wired yet, so they explain that instead of failing silently. */
-export function SocialButtons({ verb }: { verb: string }) {
-    const [note, setNote] = useState('')
-    const click = (name: string) => {
-        setNote(`${name} ${verb} is coming soon. Please use your email for now.`)
-        setTimeout(() => setNote(''), 3500)
-    }
+/** "Continue with Google": a normal link, because the OAuth flow is a full-page redirect. */
+export function GoogleButton({ intent }: { intent: 'login' | 'signup' }) {
+    const [leaving, setLeaving] = useState(false)
     return (
         <motion.div variants={formItem}>
             <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
                 <span className="h-px flex-1 bg-gradient-to-r from-transparent to-border" />
-                or continue with
+                or
                 <span className="h-px flex-1 bg-gradient-to-l from-transparent to-border" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-                {[{ name: 'Google', icon: <GoogleIcon /> }, { name: 'GitHub', icon: <GithubIcon /> }].map(b => (
-                    <button
-                        key={b.name}
-                        type="button"
-                        onClick={() => click(b.name)}
-                        className="flex h-12 items-center justify-center gap-2.5 rounded-2xl border border-border bg-background text-sm font-medium text-foreground transition duration-300 hover:-translate-y-0.5 hover:border-violet-400/50 hover:shadow-[0_10px_24px_-12px_rgba(99,102,241,0.5)]"
-                    >
-                        {b.icon} {b.name}
-                    </button>
-                ))}
-            </div>
-            <AnimatePresence>
-                {note && (
-                    <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-muted-foreground">
-                        <Info size={13} className="text-violet-500" /> {note}
-                    </motion.p>
-                )}
-            </AnimatePresence>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- API route, must not be client-navigated */}
+            <a
+                href={`/api/auth/google?intent=${intent}`}
+                onClick={() => { setLeaving(true); setTimeout(() => setLeaving(false), 8000) }}
+                className="flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-border bg-background text-sm font-medium text-foreground transition duration-300 hover:-translate-y-0.5 hover:border-violet-400/50 hover:shadow-[0_10px_24px_-12px_rgba(99,102,241,0.5)]"
+            >
+                {leaving ? <LoaderCircle size={18} className="animate-spin" /> : <GoogleIcon />} {intent === 'signup' ? 'Sign up with Google' : 'Sign in with Google'}
+            </a>
         </motion.div>
     )
 }

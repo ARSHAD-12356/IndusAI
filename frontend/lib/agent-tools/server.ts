@@ -1,5 +1,6 @@
 // Server-only module: imported by API routes only (holds the OpenRouter key usage).
 import { setDefaultResultOrder } from 'node:dns'
+import { jsonrepair } from 'jsonrepair'
 import { z } from 'zod'
 import type { AgentToolId, DeadlineInput } from './config'
 
@@ -10,57 +11,94 @@ setDefaultResultOrder('ipv4first')
 /* ───────────────────────── LLM ───────────────────────── */
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
-const MODEL = process.env.AGENT_TOOLS_MODEL || 'openrouter/free'
+// Free models tried in order. Busy (429), failing or empty-reply models are skipped right away, so one slow
+// or rate-limited model no longer sinks a run. Benchmarked Dec 2026: nemotron-3.5-super-vl answered a
+// 5-day plan as valid JSON in ~20s; the rest are often rate-limited; openrouter/free works but is slow (~90s).
+// Override with AGENT_TOOLS_MODELS="a,b,c" (or AGENT_TOOLS_MODEL for a single model).
+const MODELS: string[] = (process.env.AGENT_TOOLS_MODELS || process.env.AGENT_TOOLS_MODEL ||
+    'nvidia/nemotron-3.5-super-vl:free,z-ai/glm-5.3:free,google/gemma-4-31b-it:free,prime-intellect/intellect-4:free,recursive/flint-v1.1:free,openrouter/free')
+    .split(',').map(m => m.trim()).filter(Boolean)
 
 export class AgentError extends Error {
     constructor(message: string, public status = 500) { super(message) }
+}
+
+export const DAILY_LIMIT_MSG = "Today's free AI limit for IndusAI is used up. It resets at 5:30 AM IST (midnight UTC). The site owner can add credits on OpenRouter to raise the limit."
+
+/** Models that just returned 429 are rested for a minute so parallel calls don't keep hitting them. */
+const restingUntil = new Map<string, number>()
+/** Models whose endpoint refuses `reasoning: {enabled:false}`; they get low-effort reasoning + a bigger budget. */
+const mustReason = new Set<string>()
+
+type Reply = { ok: true; text: string; model: string } | { ok: false; err: string; status: number; finish?: string }
+
+async function postChat(key: string, model: string, system: string, user: string, maxTokens: number): Promise<Reply> {
+    const reason = mustReason.has(model)
+    const res = await fetch(OPENROUTER_URL, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${key}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://indusai.app',
+            'X-Title': 'IndusAI Agents',
+        },
+        body: JSON.stringify({
+            model,
+            // Free "thinking" models otherwise spend the whole token budget reasoning and return an empty
+            // answer (finish_reason "length"). Turned off they answer in full and faster; models that insist
+            // on reasoning get low effort and room for both the reasoning and the answer.
+            max_tokens: reason ? maxTokens * 3 : maxTokens,
+            reasoning: reason ? { effort: 'low', exclude: true } : { enabled: false },
+            temperature: 0.4,
+            messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        }),
+        // the slow catch-all router gets more time than the specific models
+        signal: AbortSignal.timeout(model === 'openrouter/free' ? 110_000 : 75_000),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.status === 401 || res.status === 403) throw new AgentError('The AI key was rejected. Check OPENROUTER_API_KEY.', 502)
+    if (!res.ok || data.error) return { ok: false, err: data?.error?.message || `AI service returned ${res.status}`, status: res.status || 500 }
+    const choice = data?.choices?.[0]
+    const text: string = choice?.message?.content ?? ''
+    if (!text.trim()) return { ok: false, err: 'empty reply', status: 200, finish: choice?.finish_reason }
+    return { ok: true, text, model: data?.model || model }
 }
 
 async function callLLM(system: string, user: string, maxTokens: number): Promise<{ text: string; model: string }> {
     const key = process.env.OPENROUTER_API_KEY?.trim()
     if (!key) throw new AgentError('AI is not configured: OPENROUTER_API_KEY is missing in frontend/.env.local.', 500)
 
-    // The free router picks a model per request; a dropped connection, a busy model (429/5xx) or a very
-    // slow model is retried, which usually lands on a faster one.
+    const now = Date.now()
+    const order = [...MODELS.filter(m => (restingUntil.get(m) ?? 0) < now), ...MODELS.filter(m => (restingUntil.get(m) ?? 0) >= now)]
+    const started = Date.now()
     let lastErr = ''
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < Math.max(order.length, 3) && Date.now() - started < 200_000; attempt++) {
+        const model = order[attempt % order.length]
         try {
-            const res = await fetch(OPENROUTER_URL, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${key}`,
-                    'Content-Type': 'application/json',
-                    'HTTP-Referer': 'https://indusai.app',
-                    'X-Title': 'IndusAI Agents',
-                },
-                body: JSON.stringify({
-                    model: MODEL,
-                    max_tokens: maxTokens,
-                    temperature: 0.4,
-                    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-                }),
-                signal: AbortSignal.timeout(75_000),
-            })
-            const data = await res.json().catch(() => ({}))
-            if (res.status === 401 || res.status === 403) throw new AgentError('The AI key was rejected. Check OPENROUTER_API_KEY.', 502)
-            if (!res.ok || data.error) {
-                lastErr = data?.error?.message || `AI service returned ${res.status}`
-                if (res.status === 429 || res.status >= 500 || data.error) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue }
-                throw new AgentError(`AI service error: ${lastErr}`, 502)
+            let r = await postChat(key, model, system, user, maxTokens)
+            // the endpoint refuses to turn reasoning off: remember that and ask again right away
+            if (!r.ok && r.status === 400 && /reasoning is mandatory/i.test(r.err) && !mustReason.has(model)) {
+                mustReason.add(model)
+                r = await postChat(key, model, system, user, maxTokens)
             }
-            const text: string = data?.choices?.[0]?.message?.content ?? ''
-            if (!text.trim()) { lastErr = 'empty reply'; continue }
-            return { text, model: data?.model || MODEL }
+            if (r.ok) return { text: r.text, model: r.model }
+            // the account's daily free quota is used up: every model will refuse, so stop now
+            if (/free-models-per-day/i.test(r.err)) throw new AgentError(DAILY_LIMIT_MSG, 429)
+            lastErr = r.err
+            if (r.status === 429) restingUntil.set(model, Date.now() + 60_000)
+            console.warn(`AI model ${model} failed (${r.status}${r.finish ? `, ${r.finish}` : ''}): ${r.err}`)
         } catch (e) {
             if (e instanceof AgentError) throw e
             lastErr = (e as Error).name === 'TimeoutError' ? 'the model took too long' : (e as Error).message
-            console.warn(`AI call attempt ${attempt + 1} failed: ${lastErr}`)
+            console.warn(`AI model ${model} failed: ${lastErr}`)
+            // a network blip fails every model instantly: wait a little before the next try
+            if (/fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|socket/i.test(lastErr)) await new Promise(r => setTimeout(r, 2500 * (attempt + 1)))
         }
     }
     const network = /fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|socket/i.test(lastErr)
     throw new AgentError(network
         ? 'Could not reach the AI service. Check your internet connection and try again.'
-        : `The free AI models are busy right now (${lastErr}). Please try again in a minute.`, 503)
+        : `All free AI models are busy right now (${lastErr}). Please try again in a minute.`, 503)
 }
 
 /** Pull the first JSON object out of a model reply, tolerating fences, prose and trailing commas. */
@@ -68,20 +106,67 @@ export function extractJson(text: string): unknown {
     let t = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
     const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i)
     if (fence) t = fence[1].trim()
+    else t = t.replace(/^```(?:json)?/i, '') // unterminated fence (reply was cut off)
     const start = t.indexOf('{')
+    if (start === -1) throw new Error('no JSON object in reply')
     const end = t.lastIndexOf('}')
-    if (start === -1 || end <= start) throw new Error('no JSON object in reply')
-    const body = t.slice(start, end + 1)
-    try {
-        return JSON.parse(body)
-    } catch {
-        // common repairs: trailing commas, smart quotes, raw newlines inside strings
-        const repaired = body
-            .replace(/,\s*([}\]])/g, '$1')
-            .replace(/[“”]/g, '"')
-            .replace(/"(?:[^"\\]|\\.)*"/g, s => s.replace(/\n/g, '\\n').replace(/\t/g, '\\t'))
-        return JSON.parse(repaired)
+    const body = end > start ? t.slice(start, end + 1) : t.slice(start)
+    // common repairs: trailing commas, smart quotes, raw newlines inside strings
+    const repair = (b: string) => b
+        .replace(/,\s*([}\]])/g, '$1')
+        .replace(/[“”]/g, '"')
+        .replace(/"(?:[^"\\]|\\.)*"/g, s => s.replace(/\n/g, '\\n').replace(/\t/g, '\\t'))
+    try { return JSON.parse(body) } catch { /* try repairs */ }
+    try { return JSON.parse(repair(body)) } catch { /* maybe cut off */ }
+    // The reply hit the token limit mid-way: keep everything up to the last complete value and close it.
+    try { return JSON.parse(closeTruncatedJson(repair(t.slice(start)))) } catch { /* damaged in the middle */ }
+    // Free models often leave quotes inside a string unescaped, or add a bracket too many.
+    // Repair the text as sent: `repair` above would turn “ ” inside a string into real quotes.
+    try { return JSON.parse(jsonrepair(body)) } catch { return JSON.parse(jsonrepair(balanced(body))) }
+}
+
+/** The first complete {...} of a text, without whatever follows it. */
+function balanced(text: string): string {
+    let depth = 0, inStr = false, esc = false
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i]
+        if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue }
+        if (c === '"') inStr = true
+        else if (c === '{' || c === '[') depth++
+        else if ((c === '}' || c === ']') && --depth === 0) return text.slice(0, i + 1)
     }
+    return text
+}
+
+/** Close a JSON text that was cut off: drop the unfinished tail, then add the missing ] and }. */
+function closeTruncatedJson(text: string): string {
+    const stack: string[] = []
+    let inStr = false, esc = false, lastSafe = -1
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i]
+        if (inStr) {
+            if (esc) esc = false
+            else if (c === '\\') esc = true
+            else if (c === '"') inStr = false
+            continue
+        }
+        if (c === '"') inStr = true
+        else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']')
+        else if (c === '}' || c === ']') { stack.pop(); lastSafe = i }
+        else if (c === ',') lastSafe = i - 1
+    }
+    if (!stack.length) return text
+    // re-scan up to the last point where a value had just finished, and close what is still open there
+    const cut = text.slice(0, lastSafe + 1).replace(/,\s*$/, '')
+    const open: string[] = []
+    inStr = false; esc = false
+    for (const c of cut) {
+        if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue }
+        if (c === '"') inStr = true
+        else if (c === '{' || c === '[') open.push(c === '{' ? '}' : ']')
+        else if (c === '}' || c === ']') open.pop()
+    }
+    return cut.replace(/[,:]\s*$/, '') + open.reverse().join('')
 }
 
 /** Ask for JSON, validate with zod, retry when the model wanders off. */
@@ -102,11 +187,12 @@ async function askJson<T>(opts: {
         )
         try {
             const parsed = opts.schema.safeParse(extractJson(text))
-            if (!parsed.success) { lastErr = parsed.error.issues[0]?.message || 'shape mismatch'; continue }
-            if (opts.isUsable && !opts.isUsable(parsed.data)) { lastErr = 'response was empty or incomplete'; continue }
+            if (!parsed.success) { lastErr = parsed.error.issues[0]?.message || 'shape mismatch'; console.warn(`AI JSON from ${model} rejected: ${lastErr}`); continue }
+            if (opts.isUsable && !opts.isUsable(parsed.data)) { lastErr = 'response was empty or incomplete'; console.warn(`AI JSON from ${model} rejected: ${lastErr}`); continue }
             return { value: parsed.data, model }
         } catch (e) {
             lastErr = (e as Error).message
+            console.warn(`AI reply from ${model} was not usable JSON (${text.length} chars): ${lastErr}`)
         }
     }
     throw new AgentError('The AI could not produce a complete result. Please try again.', 502)
@@ -247,6 +333,26 @@ export async function searchPapers(query: string, count: number, fromYear?: numb
     }))
 }
 
+/** Fallback workflow: split the day plan into learn / practice / revise phases. */
+function workflowFromPlan(plan: { day: number; focus: string }[]) {
+    if (!plan.length) return []
+    const n = plan.length
+    const cut = (a: number, b: number) => plan.slice(a, b)
+    const parts = n <= 2
+        ? [{ phase: 'Learn and revise', items: cut(0, n), goal: 'Cover the syllabus and revise it' }]
+        : [
+            { phase: 'Learn the core', items: cut(0, Math.ceil(n * 0.5)), goal: 'Understand every topic once' },
+            { phase: 'Practice', items: cut(Math.ceil(n * 0.5), n - 1), goal: 'Solve questions and fill gaps' },
+            { phase: 'Revise and mock test', items: cut(n - 1, n), goal: 'Full revision and a timed mock test' },
+        ].filter(p => p.items.length)
+    return parts.map(p => ({
+        phase: p.phase,
+        days: p.items.length > 1 ? `${p.items[0].day}-${p.items[p.items.length - 1].day}` : String(p.items[0].day),
+        goal: p.goal,
+        topics: p.items.map(d => d.focus).filter(Boolean).slice(0, 4),
+    }))
+}
+
 /* ───────────────────────── citation formatting ───────────────────────── */
 
 const lastName = (full: string) => full.trim().split(/\s+/).slice(-1)[0] || full
@@ -331,60 +437,161 @@ const req = (input: Input, ...keys: string[]) => {
     for (const k of keys) if (!String(input[k] ?? '').trim()) throw new AgentError(`Please fill in "${k}".`, 400)
 }
 
+/* ───────────────────────── research & assignment, per type ───────────────────────── */
+
+const questionNo = (heading: string) => Number(/^\s*(?:Q|Question)\s*\.?\s*(\d+)/i.exec(heading)?.[1] ?? 0)
+
+/** List the questions on an assignment sheet and a phrase to search papers with. Null if the AI could not read it. */
+async function readAssignment(sheet: string, subject: string) {
+    try {
+        const { value } = await askJson({
+            system: 'You read assignment sheets. Copy questions faithfully; never add or answer any.',
+            user: `Assignment sheet${subject ? ` (subject: ${clip(subject, 200)})` : ''}:
+"""
+${sheet}
+"""
+
+Return JSON:
+{"subject": "subject or topic of the assignment",
+ "search": "3-6 plain keywords to find academic papers on it, abbreviations expanded",
+ "questions": ["full question text without its number; keep sub-parts (a), (b) inside their question"]}
+Leave out instructions, names, dates and marks. If the sheet is one general brief with no separate questions, return an empty questions list.`,
+            schema: z.object({ subject: str(), search: str(), questions: strArr }),
+            maxTokens: 2500,
+        })
+        return { ...value, questions: value.questions.map(q => q.trim()).filter(Boolean).slice(0, 15) }
+    } catch (e) {
+        console.warn('Reading the assignment sheet failed:', (e as Error).message)
+        return null
+    }
+}
+
+const REPORT_SECTIONS: Record<string, string> = {
+    lab: 'Aim, Apparatus, Theory, Procedure, Observations, Result and discussion, Conclusion',
+    project: 'Introduction, Objectives, Methodology, Work done, Results, Conclusion and future scope',
+    survey: 'Introduction, Objectives, Method and sample, Findings, Analysis, Conclusion and recommendations',
+    'case study': 'Background, Problem, Analysis, Options considered, Recommendation, Conclusion',
+}
+const PAPER_SECTIONS: Record<string, string> = {
+    review: 'Abstract, Introduction, Review method, Themes in the literature, Discussion, Research gaps, Conclusion',
+    empirical: 'Abstract, Introduction, Related work, Methodology, Results, Discussion, Conclusion',
+    proposal: 'Abstract, Background, Research question, Literature review, Proposed methodology, Expected outcomes, Timeline',
+}
+
+/** What the student gave for this type of work, and how it must be structured. */
+function researchBrief(type: string, input: Input, sheet: string, questions: string[]) {
+    const own = (label: string, v: unknown) => (String(v ?? '').trim() ? `${label}:\n"""\n${clip(v, 10000)}\n"""\n` : '')
+    const honest = 'Use only the data the student gave. Never invent readings, results or participants; where data is missing write [add your data here].'
+    if (type === 'report') {
+        return `${own('Student\'s data file', input.reportFile)}${own('What the student did and found', input.findings)}This is a ${input.reportKind || 'project'} report. Use these sections: ${REPORT_SECTIONS[input.reportKind] || REPORT_SECTIONS.project}. Show readings as a markdown table when there are any. ${honest}`
+    }
+    if (type === 'research paper') {
+        return `Research question: ${clip(input.researchQuestion, 600)}\n${own('Student\'s data or draft', input.paperFile)}This is a ${input.paperKind || 'review'} paper. Use these sections: ${PAPER_SECTIONS[input.paperKind] || PAPER_SECTIONS.review}. ${honest}`
+    }
+    if (type === 'assignment') {
+        if (questions.length) {
+            return `Answer every one of these assignment questions, in order:
+${questions.map((q, i) => `Q${i + 1}. ${q}`).join('\n')}
+Write exactly one draft section per question with the heading "Q1", "Q2" and so on (no introduction or conclusion section). Answer each fully and directly, with worked steps for numericals. The outline has one entry per question too.`
+        }
+        return sheet ? `${own('Assignment brief', sheet)}Follow this brief exactly.` : ''
+    }
+    return `Style: ${input.essayStyle || 'argumentative'} essay.${String(input.position ?? '').trim() ? ` Build it around the student's own view: ${clip(input.position, 800)}` : ''}`
+}
+
 export async function runAgentTool(tool: AgentToolId, input: Input): Promise<RunResult> {
     switch (tool) {
         case 'exam-prep': {
             req(input, 'subject', 'syllabus')
             const days = intIn(input.days, 1, 30, 7)
             const hours = intIn(input.hoursPerDay, 1, 14, 4)
-            const system = `You are an expert exam coach for ${LEVEL_TEXT[input.level] || 'a student'}. You create realistic, specific study plans and accurate active-recall material.`
-            const context = `Subject/exam: ${clip(input.subject, 200)}\nSyllabus:\n${clip(input.syllabus, 6000)}`
-            // two smaller calls in parallel: free models are faster and more reliable on short outputs
-            const [planR, packR] = await Promise.allSettled([
+            const system = `You are an expert exam coach for ${LEVEL_TEXT[input.level] || 'a student'}. You create realistic, specific study plans and accurate active-recall material. Reply with valid JSON only.`
+            const context = `Subject/exam: ${clip(input.subject, 200)}\nSyllabus (extracted from the student's uploaded file):\n${clip(input.syllabus, 6000)}`
+            const Weight = z.preprocess(v => (['high', 'medium', 'low'].includes(String(v).toLowerCase()) ? String(v).toLowerCase() : 'medium'), z.enum(['high', 'medium', 'low']))
+            // three small calls in parallel: free models are faster and more reliable on short outputs,
+            // and one failing half still leaves a useful result
+            const [planR, guideR, notesR, packR] = await Promise.allSettled([
                 askJson({
                     system,
                     user: `${context}
 
 Create a ${days}-day plan with about ${hours} study hours per day (task minutes per day should add up to roughly ${hours * 60}). Cover every syllabus topic; keep the last day for revision and a full mock test.
+Also group the days into 3-5 workflow phases (for example: learn core concepts -> practice -> revise -> mock test).
 Return JSON:
 {"overview": "2-3 sentence strategy",
+ "workflow": [{"phase": "short phase name", "days": "1-3", "goal": "what the student achieves in this phase", "topics": ["topic"]}],
  "plan": [{"day": 1, "focus": "theme of the day", "tasks": [{"title": "specific task", "minutes": 60}]}]}
 Give exactly ${days} days with 2-4 tasks each.`,
                     schema: z.object({
                         overview: str(),
+                        workflow: arr(z.object({ phase: str(), days: str(), goal: str(), topics: strArr })),
                         plan: arr(z.object({ day: num(), focus: str(), tasks: arr(z.object({ title: str(), minutes: num(45) })) })),
                     }),
-                    maxTokens: 2500,
+                    maxTokens: 3000,
                     isUsable: v => v.plan.length > 0,
                 }),
                 askJson({
                     system,
                     user: `${context}
 
+Write an exam preparation guide for this syllabus.
 Return JSON:
-{"notes": [{"topic": "syllabus topic", "points": ["key fact/formula/definition"]}],
- "flashcards": [{"q": "question", "a": "short answer"}],
+{"guide": {"strategy": "4-6 sentences on how to prepare for this exam",
+           "priorityTopics": [{"topic": "syllabus topic", "weight": "high|medium|low", "why": "one sentence: why it matters / how it is asked"}],
+           "examTips": ["tip for the exam itself"],
+           "commonMistakes": ["mistake students make and how to avoid it"]}}
+List up to 10 main syllabus topics in priorityTopics, 5 exam tips and 4 common mistakes. Keep every string short.`,
+                    schema: z.object({
+                        guide: z.object({ strategy: str(), priorityTopics: arr(z.object({ topic: str(), weight: Weight, why: str() })), examTips: strArr, commonMistakes: strArr }),
+                    }),
+                    maxTokens: 2500,
+                    isUsable: v => v.guide.priorityTopics.length > 0 || !!v.guide.strategy,
+                }),
+                askJson({
+                    system,
+                    user: `${context}
+
+Write active-recall notes for this syllabus.
+Return JSON:
+{"notes": [{"topic": "syllabus topic", "points": ["key fact / formula / definition / command"]}]}
+Cover up to 10 main topics with 3-5 short points each.`,
+                    schema: z.object({ notes: arr(z.object({ topic: str(), points: strArr })) }),
+                    maxTokens: 3000,
+                    isUsable: v => v.notes.length > 0,
+                }),
+                askJson({
+                    system,
+                    user: `${context}
+
+Return JSON:
+{"flashcards": [{"q": "question", "a": "short answer"}],
  "quiz": [{"question": "...", "options": ["A","B","C","D"], "answer": 0, "explanation": "one sentence", "topic": "topic"}]}
-Give 3-5 recall points per topic, 10 flashcards and 8 quiz questions (answer = 0-based index of the correct option).`,
-                    schema: z.object({ notes: arr(z.object({ topic: str(), points: strArr })), flashcards: arr(Flashcard), quiz: arr(Mcq) }),
-                    maxTokens: 3500,
+Give 10 flashcards and 8 quiz questions covering different syllabus topics (answer = 0-based index of the correct option).`,
+                    schema: z.object({ flashcards: arr(Flashcard), quiz: arr(Mcq) }),
+                    maxTokens: 3000,
                     isUsable: v => v.flashcards.length > 0 && validMcqs(v.quiz).length > 0,
                 }),
             ])
-            // keep whatever half succeeded; only fail when both did
-            if (planR.status === 'rejected' && packR.status === 'rejected') throw planR.reason
             const plan = planR.status === 'fulfilled' ? planR.value : null
+            const guide = guideR.status === 'fulfilled' ? guideR.value : null
+            const notes = notesR.status === 'fulfilled' ? notesR.value : null
             const pack = packR.status === 'fulfilled' ? packR.value : null
-            const missing = [!plan && 'study plan', !pack && 'notes, flashcards and quiz'].filter(Boolean)
+            if (!plan && !guide && !notes && !pack) throw (planR as PromiseRejectedResult).reason
+            const missing = [!plan && 'study plan', !guide && 'exam guide', !notes && 'recall notes', !pack && 'flashcards and quiz'].filter(Boolean)
+            const planDays = plan?.value.plan || []
             return {
                 title: clip(input.subject, 80),
                 output: {
-                    overview: plan?.value.overview || '', plan: plan?.value.plan || [],
-                    notes: pack?.value.notes || [], flashcards: pack?.value.flashcards || [],
+                    overview: plan?.value.overview || '',
+                    workflow: plan?.value.workflow?.length ? plan.value.workflow : workflowFromPlan(planDays),
+                    plan: planDays,
+                    guide: guide?.value.guide || null,
+                    notes: notes?.value.notes || [],
+                    flashcards: pack?.value.flashcards || [],
                     quiz: pack ? validMcqs(pack.value.quiz) : [],
-                    ...(missing.length ? { partial: `The AI could not finish the ${missing.join(' or ')} this time. Use "New run" to try again.` } : {}),
+                    ...(missing.length ? { partial: `The AI could not finish the ${missing.join(', ')} this time. Use "New run" to try again.` } : {}),
                 },
-                model: (plan || pack)!.model,
+                model: (plan || guide || notes || pack)!.model,
             }
         }
 
@@ -417,10 +624,19 @@ Give 3-5 progressive hints that never reveal the final answer, and 2 practice pr
         }
 
         case 'research': {
-            req(input, 'topic')
+            const isAssignment = input.type === 'assignment'
+            const type = ['essay', 'report', 'assignment', 'research paper'].includes(input.type) ? input.type : 'essay'
+            const sheet = [input.assignmentFile, input.questions].map(v => clip(v, 12000).trim()).filter(Boolean).join('\n')
+            if (isAssignment && !sheet && !input.topic) throw new AgentError('Upload your assignment file or type its questions.', 400)
+            if (!isAssignment) req(input, 'topic')
+            // Read the sheet first: its questions must each get an answer, and a short subject such as "CNS" is a poor search.
+            const brief = isAssignment && sheet ? await readAssignment(sheet, input.topic) : null
+            const questions = brief?.questions ?? []
+            const topic = clip(input.topic, 300).trim() || brief?.subject || 'the uploaded assignment'
             const style = ['APA', 'MLA', 'IEEE', 'Harvard'].includes(input.citationStyle) ? input.citationStyle : 'APA'
             const words = intIn(input.words, 300, 3000, 1000)
-            const papers = (await searchPapers(input.topic, 10)).filter(p => p.title)
+            const fromYear = type === 'research paper' ? intIn(input.fromYear, 1950, 2026, 2015) : undefined
+            const papers = (await searchPapers(brief?.search || topic, 10, fromYear)).filter(p => p.title)
             const sourceList = papers.map((p, i) => `[S${i + 1}] ${p.title} (${p.year ?? 'n.d.'}; ${p.authors.slice(0, 3).join(', ') || 'unknown authors'}; ${p.venue || 'n/a'}). Abstract: ${p.abstract.slice(0, 450) || 'not available'}`).join('\n')
             const schema = z.object({
                 title: str(), thesis: str(),
@@ -430,7 +646,8 @@ Give 3-5 progressive hints that never reveal the final answer, and 2 practice pr
             })
             const { value, model } = await askJson({
                 system: `You are an academic writing assistant for ${LEVEL_TEXT[input.level] || 'a student'}. You write original, well-structured prose and only cite the numbered sources you are given, using markers like [S1]. Never invent sources.`,
-                user: `Write a ${input.type || 'essay'} of about ${words} words on: "${clip(input.topic, 300)}".
+                user: `Write ${type === 'essay' || type === 'assignment' ? 'an' : 'a'} ${type} of about ${words} words on: "${topic}".
+${researchBrief(type, input, sheet, questions)}
 ${input.instructions ? `Extra instructions: ${clip(input.instructions, 1500)}\n` : ''}
 Available sources (cite only these, with markers like [S2]):
 ${sourceList || '(no sources found — write without citations and say so in the audit)'}
@@ -438,12 +655,12 @@ ${sourceList || '(no sources found — write without citations and say so in the
 Return JSON:
 {"title": "...", "thesis": "one-sentence thesis",
  "outline": [{"heading": "Introduction", "points": ["..."]}],
- "draft": [{"heading": "Introduction", "content": "full paragraphs with [S1]-style citations"}],
+ "draft": [{"heading": "${questions.length ? 'Q1' : 'Introduction'}", "content": "full paragraphs with [S1]-style citations"}],
  "audit": [{"check": "Clear thesis", "status": "pass|warn", "note": "short note"}]}
 The draft sections together should be close to ${words} words. Include 5-7 audit checks (thesis, structure, evidence, citations, originality, word count, conclusion).`,
                 schema,
                 maxTokens: Math.min(8000, 2500 + Math.round(words * 2.2)),
-                isUsable: v => v.draft.length > 0,
+                isUsable: v => v.draft.length > 0 && questions.every((_, i) => v.draft.some(s => questionNo(s.heading) === i + 1 && s.content.trim())),
             })
             // turn [S#] markers into the chosen citation style and build the reference list from real metadata
             const used: number[] = []
@@ -454,15 +671,15 @@ The draft sections together should be close to ${words} words. Include 5-7 audit
                 if (!used.includes(k)) used.push(k)
                 return inText(p, style, style === 'IEEE' ? used.indexOf(k) + 1 : k + 1)
             })
-            const draft = value.draft.map(s => ({ heading: s.heading, content: cite(s.content) }))
+            const draft = value.draft.map(s => ({ heading: questions[questionNo(s.heading) - 1] ? `Q${questionNo(s.heading)}. ${questions[questionNo(s.heading) - 1]}` : s.heading, content: cite(s.content) }))
             const order = used.length ? used : papers.map((_, i) => i).slice(0, 6)
             const references = order.map((k, n) => formatReference(papers[k], style, n + 1))
             const refs = style === 'IEEE' ? references : [...references].sort((a, b) => a.localeCompare(b))
             const wordCount = draft.reduce((n, s) => n + s.content.split(/\s+/).filter(Boolean).length, 0)
             return {
-                title: value.title || clip(input.topic, 80),
+                title: value.title || clip(topic, 80),
                 output: {
-                    ...value, draft, references: refs, style, wordCount, targetWords: words,
+                    ...value, draft, references: refs, style, wordCount, targetWords: words, type, questionCount: questions.length,
                     sources: papers.map((p, i) => ({ ...p, cited: used.includes(i) })),
                 },
                 model,

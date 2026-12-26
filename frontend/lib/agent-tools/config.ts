@@ -10,7 +10,9 @@ export const isAgentToolId = (v: unknown): v is AgentToolId =>
     typeof v === 'string' && (AGENT_TOOL_IDS as readonly string[]).includes(v)
 
 export type FieldOption = { value: string; label: string }
-export type Field =
+/** Show a field only while other fields have these values, e.g. { type: 'report' }. */
+type When = { when?: Record<string, string> }
+export type Field = When & (
     | { name: string; label: string; type: 'text'; placeholder?: string; required?: boolean; half?: boolean }
     | { name: string; label: string; type: 'textarea'; placeholder?: string; required?: boolean; rows?: number; fileUpload?: boolean }
     | { name: string; label: string; type: 'number'; min: number; max: number; default: number; half?: boolean }
@@ -18,6 +20,13 @@ export type Field =
     | { name: string; label: string; type: 'select'; options: FieldOption[]; default: string; half?: boolean }
     | { name: string; label: string; type: 'segmented'; options: FieldOption[]; default: string }
     | { name: string; label: string; type: 'deadlines' }
+    /** Upload-only input: the file's extracted text becomes the value; file details are kept in `${name}__file`. */
+    | { name: string; label: string; type: 'file'; required?: boolean; hint?: string; accept?: string }
+)
+
+/** The fields to show, check and send for the current answers. */
+export const visibleFields = (tool: AgentToolId, values: Record<string, unknown>) =>
+    AGENT_TOOLS[tool].fields.filter(f => Object.entries(f.when ?? {}).every(([k, v]) => values[k] === v))
 
 export type DeadlineInput = { title: string; date: string; hours: number; priority: 'high' | 'medium' | 'low' }
 
@@ -32,7 +41,11 @@ export type AgentToolConfig = {
     accent: string // tailwind gradient for the header
     fields: Field[]
     example: Record<string, unknown>
+    /** Different examples per value of one field; `example` covers the values not listed. */
+    exampleFor?: { field: string; values: Record<string, Record<string, unknown>> }
 }
+
+const DOC_ACCEPT = '.pdf,.docx,.txt,.md,.markdown,.csv'
 
 const LEVELS: FieldOption[] = [
     { value: 'school', label: 'School (Class 9–12)' },
@@ -53,12 +66,17 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         accent: 'from-violet-600 to-indigo-600',
         fields: [
             { name: 'subject', label: 'Subject / exam', type: 'text', placeholder: 'e.g. Class 12 Physics board exam', required: true },
-            { name: 'syllabus', label: 'Syllabus or chapters', type: 'textarea', rows: 5, placeholder: 'Paste chapters or topics, one per line', required: true, fileUpload: true },
+            { name: 'syllabus', label: 'Syllabus', type: 'file', required: true, hint: 'PDF, TXT or Markdown · up to 8 MB', accept: '.pdf,.txt,.md,.markdown' },
             { name: 'days', label: 'Days until exam', type: 'number', min: 1, max: 30, default: 7, half: true },
             { name: 'hoursPerDay', label: 'Study hours per day', type: 'number', min: 1, max: 14, default: 4, half: true },
             { name: 'level', label: 'Level', type: 'select', options: LEVELS, default: 'school' },
         ],
-        example: { subject: 'Class 12 Physics board exam', syllabus: 'Electrostatics\nCurrent Electricity\nMagnetic Effects of Current\nElectromagnetic Induction\nRay Optics', days: 7, hoursPerDay: 4, level: 'school' },
+        example: {
+            subject: 'Class 12 Physics board exam',
+            syllabus: 'Unit 1: Electrostatics - charges, Coulomb law, electric field, Gauss law, potential, capacitors\nUnit 2: Current Electricity - Ohm law, Kirchhoff laws, Wheatstone bridge, potentiometer\nUnit 3: Magnetic Effects of Current - Biot-Savart law, Ampere law, moving coil galvanometer\nUnit 4: Electromagnetic Induction - Faraday law, Lenz law, self and mutual inductance, AC generator\nUnit 5: Ray Optics - reflection, refraction, lenses, prisms, optical instruments',
+            syllabus__file: { name: 'Physics-syllabus-example.txt', words: 78, truncated: false, example: true },
+            days: 7, hoursPerDay: 4, level: 'school',
+        },
     },
     tutor: {
         id: 'tutor',
@@ -89,18 +107,56 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
         steps: ['Search real sources', 'Outline', 'Draft & cite', 'Quality audit'],
         accent: 'from-blue-500 to-indigo-600',
         fields: [
-            { name: 'topic', label: 'Assignment topic', type: 'text', placeholder: 'e.g. Impact of social media on teenage mental health', required: true },
             { name: 'type', label: 'Type', type: 'select', half: true, default: 'essay', options: [
                 { value: 'essay', label: 'Essay' }, { value: 'report', label: 'Report' }, { value: 'assignment', label: 'Assignment' }, { value: 'research paper', label: 'Research paper' },
             ] },
             { name: 'citationStyle', label: 'Citation style', type: 'select', half: true, default: 'APA', options: [
                 { value: 'APA', label: 'APA 7' }, { value: 'MLA', label: 'MLA 9' }, { value: 'IEEE', label: 'IEEE' }, { value: 'Harvard', label: 'Harvard' },
             ] },
+
+            // essay
+            { name: 'topic', label: 'Essay topic', type: 'text', placeholder: 'e.g. Impact of social media on teenage mental health', required: true, when: { type: 'essay' } },
+            { name: 'essayStyle', label: 'Essay style', type: 'select', default: 'argumentative', when: { type: 'essay' }, options: [
+                { value: 'argumentative', label: 'Argumentative' }, { value: 'analytical', label: 'Analytical' }, { value: 'descriptive', label: 'Descriptive' },
+                { value: 'persuasive', label: 'Persuasive' }, { value: 'compare and contrast', label: 'Compare and contrast' },
+            ] },
+            { name: 'position', label: 'Your view or main argument (optional)', type: 'textarea', rows: 2, placeholder: 'e.g. The harm comes from how it is used, not from screen time', when: { type: 'essay' } },
+
+            // report
+            { name: 'topic', label: 'Report title', type: 'text', placeholder: 'e.g. Verification of Ohm’s law', required: true, when: { type: 'report' } },
+            { name: 'reportKind', label: 'Kind of report', type: 'select', default: 'lab', when: { type: 'report' }, options: [
+                { value: 'lab', label: 'Lab / experiment' }, { value: 'project', label: 'Project' }, { value: 'survey', label: 'Survey / field visit' }, { value: 'case study', label: 'Case study' },
+            ] },
+            { name: 'reportFile', label: 'Data or readings (optional)', type: 'file', hint: 'PDF, Word, CSV or TXT · up to 8 MB', accept: DOC_ACCEPT, when: { type: 'report' } },
+            { name: 'findings', label: 'What you did and found', type: 'textarea', rows: 4, placeholder: 'Apparatus or method, readings, observations…', when: { type: 'report' } },
+
+            // assignment
+            { name: 'assignmentFile', label: 'Assignment file', type: 'file', hint: 'PDF, Word or TXT · up to 8 MB', accept: DOC_ACCEPT, when: { type: 'assignment' } },
+            { name: 'questions', label: 'Or type the questions', type: 'textarea', rows: 4, placeholder: 'One question per line', when: { type: 'assignment' } },
+            { name: 'topic', label: 'Subject (optional)', type: 'text', placeholder: 'e.g. Cryptography and Network Security', when: { type: 'assignment' } },
+
+            // research paper
+            { name: 'topic', label: 'Paper topic', type: 'text', placeholder: 'e.g. Federated learning for medical imaging', required: true, when: { type: 'research paper' } },
+            { name: 'researchQuestion', label: 'Research question', type: 'textarea', rows: 2, placeholder: 'What exactly does your paper answer?', required: true, when: { type: 'research paper' } },
+            { name: 'paperKind', label: 'Kind of paper', type: 'select', half: true, default: 'review', when: { type: 'research paper' }, options: [
+                { value: 'review', label: 'Review paper' }, { value: 'empirical', label: 'Experiment / data study' }, { value: 'proposal', label: 'Research proposal' },
+            ] },
+            { name: 'fromYear', label: 'Sources from year', type: 'number', min: 1950, max: 2026, default: 2015, half: true, when: { type: 'research paper' } },
+            { name: 'paperFile', label: 'Your data or draft (optional)', type: 'file', hint: 'PDF, Word, CSV or TXT · up to 8 MB', accept: DOC_ACCEPT, when: { type: 'research paper' } },
+
             { name: 'words', label: 'Target words', type: 'number', min: 300, max: 3000, default: 1000, half: true },
             { name: 'level', label: 'Level', type: 'select', options: LEVELS, default: 'undergraduate', half: true },
             { name: 'instructions', label: 'Extra instructions (optional)', type: 'textarea', rows: 3, placeholder: 'Marking criteria, sections your teacher wants…' },
         ],
-        example: { topic: 'Impact of social media on teenage mental health', type: 'essay', citationStyle: 'APA', words: 1000, level: 'undergraduate', instructions: '' },
+        example: { topic: 'Impact of social media on teenage mental health', position: 'The harm comes mostly from how it is used, not from screen time alone.' },
+        exampleFor: {
+            field: 'type',
+            values: {
+                report: { topic: 'Verification of Ohm’s law', reportKind: 'lab', findings: 'Used a 10 ohm resistor, ammeter, voltmeter and battery eliminator.\nReadings (V, I): 1.0 V 0.10 A; 2.0 V 0.21 A; 3.0 V 0.30 A; 4.0 V 0.41 A; 5.0 V 0.50 A.\nThe V-I graph was a straight line through the origin.' },
+                assignment: { topic: 'Cryptography and Network Security', questions: '1. Differentiate between symmetric and asymmetric encryption.\n2. Explain the RSA algorithm with an example.\n3. What is a digital signature and how does it provide non-repudiation?' },
+                'research paper': { topic: 'Federated learning for medical imaging', researchQuestion: 'How well does federated learning match centralised training in medical image diagnosis while keeping patient data private?', paperKind: 'review', fromYear: 2018 },
+            },
+        },
     },
     literature: {
         id: 'literature',
@@ -172,7 +228,7 @@ export const AGENT_TOOLS: Record<AgentToolId, AgentToolConfig> = {
             ] },
             { name: 'stack', label: 'Language / stack', type: 'text', placeholder: 'e.g. Python, React + Node, Java', required: true },
             { name: 'requirements', label: 'What should it do? (or what is wrong?)', type: 'textarea', rows: 5, placeholder: 'Describe the project or the bug', required: true },
-            { name: 'code', label: 'Your code (for debugging, optional)', type: 'textarea', rows: 6, placeholder: 'Paste the code and the error message', fileUpload: true },
+            { name: 'code', label: 'Your code (for debugging, optional)', type: 'textarea', rows: 6, placeholder: 'Paste the code and the error message', fileUpload: true, when: { mode: 'debug' } },
         ],
         example: { mode: 'build', stack: 'Python', requirements: 'A command-line student grade tracker: add students and marks, compute averages and grades, and save data to a JSON file.', code: '' },
     },

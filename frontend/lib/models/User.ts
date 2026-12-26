@@ -12,13 +12,22 @@ const UserSchema = new mongoose.Schema({
         required: [true, 'Please provide an email'],
         unique: true,
         match: [
-            /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
             'Please fill a valid email address',
         ],
     },
     password: {
         type: String,
         required: [true, 'Please provide a password'],
+    },
+    googleId: {
+        type: String, // set once the user signs in with Google
+        index: true,
+        sparse: true,
+    },
+    googleName: {
+        type: String, // the name Google last gave us, to notice when it changes there
+        default: '',
     },
     profession: {
         type: String,
@@ -48,7 +57,7 @@ const UserSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // In dev, hot reload can keep an older cached model that lacks new fields; rebuild it if so.
-if (mongoose.models.User && (!mongoose.models.User.schema.path('profession') || !mongoose.models.User.schema.path('specialization'))) {
+if (mongoose.models.User && (!mongoose.models.User.schema.path('profession') || !mongoose.models.User.schema.path('specialization') || !mongoose.models.User.schema.path('googleName'))) {
     mongoose.deleteModel('User');
 }
 

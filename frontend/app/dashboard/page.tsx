@@ -18,7 +18,7 @@ import { DoctorDashboard } from '@/components/agent/DoctorDashboard'
 import { EngineerDashboard } from '@/components/agent/EngineerDashboard'
 import { TeacherDashboard } from '@/components/agent/TeacherDashboard'
 import { ITServicesDashboard } from '@/components/agent/ITServicesDashboard'
-import { SPECIALIZATIONS } from '@/lib/professions'
+import { SPECIALIZATIONS, professionLabel } from '@/lib/professions'
 import { Logo } from '@/components/brand/Logo'
 import { WorkspaceModeToggle } from '@/components/agent/WorkspaceModeToggle'
 import ReactMarkdown from 'react-markdown'
@@ -54,6 +54,9 @@ export default function Dashboard() {
     // ?mode=agent (used by the agent tool pages' back link) opens Agent Mode directly
     useEffect(() => {
         if (new URLSearchParams(window.location.search).get('mode') === 'agent') setWorkspaceMode('agent')
+        // the agent pages' sidebar opens settings here: ?settings=profile
+        const tab = new URLSearchParams(window.location.search).get('settings')
+        if (tab) openSettings(tab)
     }, [])
     // Set when Agent Mode hands a task to Chat Mode; sent once the message state has updated
     const [pendingAgentTask, setPendingAgentTask] = useState(false)
@@ -127,9 +130,8 @@ export default function Dashboard() {
         setIsTyping(true);
 
         try {
-            const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
-            const response = await fetch(
-                `${apiUrl}/api/chat`,
+                        const response = await fetch(
+                '/api/chat',
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -196,8 +198,7 @@ export default function Dashboard() {
         setIsTyping(true);
 
         try {
-            const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
-            // First sync the truncated history to the backend
+                        // First sync the truncated history to the backend
             if (activeChat?._id) {
                 await fetch(`/api/chats/${activeChat._id}`, {
                     method: 'PUT',
@@ -208,7 +209,7 @@ export default function Dashboard() {
 
             // Then get a new response for the edited prompt
             const response = await fetch(
-                `${apiUrl}/api/chat`,
+                '/api/chat',
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -278,6 +279,18 @@ export default function Dashboard() {
         } else {
             const parsed = JSON.parse(currentUser)
             setUser(parsed)
+            // Sessions saved before professions existed don't carry one: pick it up from the account
+            if (!parsed.profession) {
+                fetch(`/api/user/profile?userId=${parsed.id}`)
+                    .then(r => (r.ok ? r.json() : null))
+                    .then(data => {
+                        if (!data?.user?.profession) return
+                        const updated = { ...parsed, profession: data.user.profession, specialization: data.user.specialization || '' }
+                        localStorage.setItem('currentUser', JSON.stringify(updated))
+                        setUser(updated)
+                    })
+                    .catch(err => console.error('Failed to load profession:', err))
+            }
             // Hard cleanup of any leftover theme styles
             const root = document.documentElement;
             root.style.removeProperty('--primary');
@@ -484,9 +497,8 @@ export default function Dashboard() {
                 // Simulate thinking for custom prompts
                 await new Promise(resolve => setTimeout(resolve, 1500));
             } else if (isImageRequest) {
-                // Send to Render backend for image generation
-                const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
-                const response = await fetch(`${apiUrl}/generate-image`, {
+                // Image generation via this app's /api/generate-image route
+                                const response = await fetch('/api/generate-image', {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ prompt: userMsg })
@@ -504,10 +516,9 @@ export default function Dashboard() {
                     responseText = "Sorry, I couldn't generate the image right now."
                 }
             } else {
-                // Send to Render Backend for regular text chat
-                const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
+                // Text chat via this app's /api/chat route
                 const response = await fetch(
-                    `${apiUrl}/api/chat`,
+                    '/api/chat',
                     {
                         method: "POST",
                         headers: {
@@ -521,13 +532,12 @@ export default function Dashboard() {
                     }
                 );
 
-                if (!response.ok) {
-                    const errorData = await response.text()
-                    throw new Error(`API returned ${response.status}: ${errorData}`)
+                // the chat route answers errors with a readable {content} message; show it instead of failing
+                const data = await response.json().catch(() => null)
+                if (!response.ok && !data?.content) {
+                    throw new Error(`API returned ${response.status}: ${data?.error || 'no details'}`)
                 }
-
-                const data = await response.json()
-                responseText = data.content || "No response received."
+                responseText = data?.content || "No response received."
             }
 
             const finalMessages: { role: 'user' | 'assistant', content: string, image?: string }[] = [...newMessages, {
@@ -780,6 +790,7 @@ export default function Dashboard() {
     }
 
     // Professions (or business types) that already have their own Agent Mode dashboard
+    const userProfession = professionLabel(user)
     const isITServicesBusiness = user?.profession === 'business' && user?.specialization === 'service:it-services'
     const hasAgentDashboard = ['student', 'doctor', 'engineer', 'teacher'].includes(user?.profession) || isITServicesBusiness
 
@@ -1053,7 +1064,7 @@ export default function Dashboard() {
                         {/* Bottom Profile (Fixed) */}
                         <div className="p-3 border-t border-border shrink-0 relative">
                             {isProfilePopupOpen && (
-                                <div className="absolute bottom-full left-3 w-64 mb-2 bg-card border border-border rounded-2xl shadow-2xl p-2 z-50 animate-slide-up">
+                                <div className="absolute bottom-full inset-x-3 mb-2 bg-card border border-border rounded-2xl shadow-2xl p-2 z-50 animate-slide-up">
                                     {/* Profile Info */}
                                     <div className="flex items-center gap-3 px-3 py-3 mb-1 rounded-xl hover:bg-accent cursor-pointer">
                                         {user?.profilePic ? (
@@ -1065,6 +1076,7 @@ export default function Dashboard() {
                                         )}
                                         <div className="flex-1 text-left truncate">
                                             <div className="text-sm font-medium text-foreground truncate">{user?.name}</div>
+                                            {userProfession && <div className="text-xs text-muted-foreground truncate" title={userProfession}>{userProfession}</div>}
                                             <div className="text-[10px] text-muted-foreground truncate">{user?.email}</div>
                                         </div>
                                     </div>
@@ -1134,6 +1146,7 @@ export default function Dashboard() {
                                 )}
                                 <div className="flex-1 text-left truncate">
                                     <div className="font-medium text-foreground truncate">{user.name}</div>
+                                    {userProfession && <div className="text-xs text-muted-foreground truncate" title={userProfession}>{userProfession}</div>}
                                 </div>
                                 <div className="w-4 h-4 rounded hover:bg-accent flex items-center justify-center transition-colors">
                                     <Settings size={12} className="text-muted-foreground group-hover:text-foreground transition-colors" />
@@ -1182,6 +1195,7 @@ export default function Dashboard() {
                                         )}
                                         <div className="flex-1 text-left truncate">
                                             <div className="text-sm font-semibold text-foreground truncate">{user?.name}</div>
+                                            {userProfession && <div className="text-xs text-muted-foreground truncate" title={userProfession}>{userProfession}</div>}
                                         </div>
                                         <Settings size={16} className="text-muted-foreground group-hover:text-foreground transition-colors" />
                                     </button>
@@ -1331,7 +1345,7 @@ export default function Dashboard() {
                         onSubmitTask={handleAgentTask}
                         onSwitchToChat={() => setWorkspaceMode('chat')}
                         onOpenChat={(chat) => { setWorkspaceMode('chat'); handleChatSelect(chat) }}
-                        onOpenSettings={() => openSettings('profile')}
+                        onOpenSettings={openSettings}
                     />
                 )}
 

@@ -1,12 +1,20 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { Mail, LockKeyhole, Check } from 'lucide-react'
 import { AuthShell } from '@/components/auth/AuthShell'
-import { Field, PasswordField, SubmitButton, FormError, SocialButtons, formStagger, formItem } from '@/components/auth/fields'
+import { Field, PasswordField, SubmitButton, FormError, GoogleButton, formStagger, formItem } from '@/components/auth/fields'
+
+const GOOGLE_ERRORS: Record<string, string> = {
+    google_cancelled: 'Google sign-in was cancelled.',
+    google_expired: 'Google sign-in expired. Please try again.',
+    google_config: 'Google sign-in is not set up yet. Please use your email for now.',
+    google_exists: 'This Google account is already registered. Please sign in below.',
+    google_failed: 'Google sign-in failed. Please try again.',
+}
 
 export default function LoginPage() {
     const router = useRouter()
@@ -22,6 +30,14 @@ export default function LoginPage() {
         setErrorNonce(n => n + 1)
         setState('idle')
     }
+
+    // the Google flow sends people back here with ?error=… when it could not finish
+    useEffect(() => {
+        const msg = GOOGLE_ERRORS[new URLSearchParams(window.location.search).get('error') || '']
+        if (!msg) return
+        setError(msg)
+        window.history.replaceState(null, '', '/login')
+    }, [])
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -76,7 +92,7 @@ export default function LoginPage() {
                     <SubmitButton state={state} idle="Sign in" loading="Signing in…" />
                 </form>
 
-                <SocialButtons verb="sign-in" />
+                <GoogleButton intent="login" />
 
                 <motion.p variants={formItem} className="mt-5 text-center text-sm text-muted-foreground">
                     Don&apos;t have an account?{' '}

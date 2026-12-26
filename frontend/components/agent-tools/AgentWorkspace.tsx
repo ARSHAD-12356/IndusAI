@@ -2,15 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from 'next-themes'
 import {
-    ArrowLeft, Sparkles, Loader2, History, Trash2, Upload, Plus, X, Moon, Sun, Wand2, RotateCcw,
-    CheckCircle2, AlertCircle, PanelLeftOpen,
+    Sparkles, Loader2, History, Trash2, Upload, Plus, X, Moon, Sun, Wand2, RotateCcw,
+    CheckCircle2, AlertCircle, PanelLeftOpen, Menu, FileText, RefreshCw, Eye, EyeOff,
 } from 'lucide-react'
-import { Logo } from '@/components/brand/Logo'
-import { AGENT_TOOLS, AGENT_TOOL_LIST, type AgentToolId, type Field, type DeadlineInput } from '@/lib/agent-tools/config'
+import { AGENT_TOOLS, AGENT_TOOL_LIST, visibleFields, type AgentToolId, type Field, type DeadlineInput } from '@/lib/agent-tools/config'
+import { AGENT_RESET, RUNS_CHANGED } from '@/components/agent/useAgentStats'
+import { useOpenAgentMenu } from './AgentToolsShell'
 import { RESULT_VIEWS } from './results'
 
 type Run = { _id: string | null; tool: AgentToolId; title: string; input: Record<string, any>; output: any; state: Record<string, any>; createdAt: string; unsaved?: boolean }
@@ -30,8 +30,12 @@ function defaults(tool: AgentToolId): Record<string, any> {
     return v
 }
 
-function example(tool: AgentToolId) {
-    const base = { ...defaults(tool), ...AGENT_TOOLS[tool].example }
+function example(tool: AgentToolId, current: Record<string, any>) {
+    const { example: common, exampleFor: by } = AGENT_TOOLS[tool]
+    // keep the chosen type and show an example that suits it
+    const base: Record<string, any> = by
+        ? { ...defaults(tool), ...(by.values[current[by.field]] ?? common), [by.field]: current[by.field] }
+        : { ...defaults(tool), ...common }
     if (tool === 'schedule') {
         base.startDate = todayIso()
         base.deadlines = [
@@ -46,6 +50,7 @@ function example(tool: AgentToolId) {
 export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
     const cfg = AGENT_TOOLS[tool]
     const router = useRouter()
+    const openMenu = useOpenAgentMenu()
     const { resolvedTheme, setTheme } = useTheme()
     const [mounted, setMounted] = useState(false)
     const [user, setUser] = useState<{ id: string; name?: string } | null>(null)
@@ -54,6 +59,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
     const [error, setError] = useState('')
     const [run, setRun] = useState<Run | null>(null)
     const [history, setHistory] = useState<RunSummary[]>([])
+    const [opening, setOpening] = useState(false) // loading a saved run, not running the agent
     const [step, setStep] = useState(0)
     const [elapsed, setElapsed] = useState(0)
     const [formOpen, setFormOpen] = useState(true)
@@ -79,7 +85,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
     }, [tool])
 
     const openRun = useCallback(async (id: string, uid: string) => {
-        setStatus('running'); setError('')
+        setRun(null); setOpening(true); setStatus('running'); setError('')
         try {
             const r = await fetch(`/api/agent-tools/runs/${id}?userId=${encodeURIComponent(uid)}`)
             const j = await r.json()
@@ -91,6 +97,8 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
             window.history.replaceState(null, '', `?run=${id}`)
         } catch (e) {
             setError((e as Error).message); setStatus('error')
+        } finally {
+            setOpening(false)
         }
     }, [tool])
 
@@ -114,23 +122,40 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
         return () => clearInterval(t)
     }, [status, run, cfg.steps.length])
 
+    const newRun = useCallback(() => {
+        setRun(null); setStatus('idle'); setError(''); setFormOpen(true); setValues(defaults(tool))
+        window.history.replaceState(null, '', window.location.pathname)
+    }, [tool])
+
+    useEffect(() => {
+        const onReset = () => { if (status !== 'running') newRun() } // never drop a run in progress
+        window.addEventListener(AGENT_RESET, onReset)
+        return () => window.removeEventListener(AGENT_RESET, onReset)
+    }, [status, newRun])
+
     const validate = () => {
-        for (const f of cfg.fields) {
+        for (const f of visibleFields(tool, values)) {
             if (f.type === 'deadlines') {
                 const ok = (values[f.name] as DeadlineInput[]).some(d => d.title.trim() && d.date)
                 if (!ok) return 'Add at least one deadline with a title and date.'
             } else if ('required' in f && f.required && !String(values[f.name] ?? '').trim()) {
-                if (f.name === 'code' && values.mode !== 'debug') continue
-                return `Please fill in "${f.label}".`
+                return f.type === 'file' ? `Please upload your ${f.label.toLowerCase()} file.` : `Please fill in "${f.label}".`
             }
         }
         if (tool === 'code' && values.mode === 'debug' && !String(values.code || '').trim()) return 'Paste the code you want debugged.'
+        if (tool === 'research' && values.type === 'assignment' && !String(values.assignmentFile || '').trim() && !String(values.questions || '').trim()) return 'Upload your assignment file or type its questions.'
         return ''
     }
 
     const execute = async (inputOverride?: Record<string, any>) => {
         if (!user) return
-        const input = inputOverride ?? values
+        const all = inputOverride ?? values
+        // answers typed for another type stay in the form but are not sent
+        const input: Record<string, any> = {}
+        for (const f of visibleFields(tool, all)) {
+            input[f.name] = all[f.name]
+            if (all[`${f.name}__file`]) input[`${f.name}__file`] = all[`${f.name}__file`]
+        }
         const msg = inputOverride ? '' : validate()
         if (msg) { setError(msg); setStatus('error'); return }
         setRun(null); setStatus('running'); setError('')
@@ -149,6 +174,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
             if (j.run._id) {
                 window.history.replaceState(null, '', `?run=${j.run._id}`)
                 loadHistory(user.id)
+                window.dispatchEvent(new Event(RUNS_CHANGED))
             }
         } catch (e) {
             setError((e as Error).message); setStatus('error')
@@ -181,6 +207,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
         if (!user || !window.confirm('Delete this run from your history?')) return
         await fetch(`/api/agent-tools/runs/${id}?userId=${encodeURIComponent(user.id)}`, { method: 'DELETE' })
         setHistory(h => h.filter(x => x._id !== id))
+        window.dispatchEvent(new Event(RUNS_CHANGED))
         if (run?._id === id) { setRun(null); setStatus('idle'); setFormOpen(true); window.history.replaceState(null, '', window.location.pathname) }
     }
 
@@ -192,7 +219,16 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
             const r = await fetch('/api/agent-tools/extract', { method: 'POST', body: fd })
             const j = await r.json()
             if (!r.ok) throw new Error(j.error || 'Could not read the file')
-            setValues(v => ({ ...v, [field]: j.text, ...(field === 'material' && !v.title ? { title: file.name.replace(/\.[^.]+$/, '') } : {}) }))
+            const words = String(j.text || '').split(/\s+/).filter(Boolean).length
+            if (words < 5) throw new Error(`Could not find readable text in "${file.name}". If it is a scanned PDF, upload a text PDF or .txt file.`)
+            setValues(v => ({
+                ...v,
+                [field]: j.text,
+                [`${field}__file`]: { name: file.name, words, truncated: !!j.truncated },
+                ...(field === 'material' && !v.title ? { title: file.name.replace(/\.[^.]+$/, '') } : {}),
+            }))
+            setError('')
+            if (status === 'error') setStatus('idle')
             if (j.truncated) setError(`Only the first 16,000 characters of "${file.name}" were used.`)
         } catch (e) {
             setError((e as Error).message); setStatus(s => (s === 'running' ? s : 'error'))
@@ -205,19 +241,16 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
     const fmtDate = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
     return (
-        <div className="min-h-screen bg-[#f6f6fb] text-slate-900 dark:bg-[#0b0a17] dark:text-white">
+        <div className="min-h-full bg-[#f6f6fb] text-slate-900 dark:bg-[#0b0a17] dark:text-white">
             {/* top bar */}
             <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl dark:border-white/10 dark:bg-[#0b0a17]/80">
                 <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-3 px-4 sm:px-6">
-                    <Link href="/dashboard?mode=agent" className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5">
-                        <ArrowLeft size={16} /><span className="hidden sm:inline">Dashboard</span>
-                    </Link>
-                    <Logo size={28} className="[&>span:last-child]:text-lg max-sm:[&>span:last-child]:hidden" />
-                    <div className="mx-2 hidden h-6 w-px bg-slate-200 sm:block dark:bg-white/10" />
+                    <button onClick={openMenu} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-white/5" title="Open menu" aria-label="Open menu"><Menu size={20} /></button>
+                    <p className="hidden text-sm text-slate-500 lg:block dark:text-slate-400">AI Agents <span className="mx-1.5">/</span> <span className="font-medium text-slate-900 dark:text-white">{cfg.short}</span></p>
                     <select
                         value={tool}
                         onChange={e => router.push(`/dashboard/agents/${e.target.value}`)}
-                        className="min-w-0 max-w-[60vw] truncate rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 text-sm font-medium dark:border-white/10 dark:bg-[#0b0a17]"
+                        className="min-w-0 max-w-[60vw] truncate lg:hidden rounded-lg border border-slate-200 bg-transparent px-2.5 py-1.5 text-sm font-medium dark:border-white/10 dark:bg-[#0b0a17]"
                         aria-label="Switch agent"
                     >
                         {AGENT_TOOL_LIST.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
@@ -248,26 +281,27 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                     </div>
                 </div>
 
-                <div className={`grid gap-6 ${formOpen ? 'lg:grid-cols-[400px_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,1fr)]'}`}>
+                <div className={`grid grid-cols-[minmax(0,1fr)] gap-6 ${formOpen ? 'xl:grid-cols-[380px_minmax(0,1fr)]' : ''}`}>
                     {/* left: form + history */}
                     {formOpen && (
                         <aside className="space-y-5">
                             <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
                                 <div className="mb-4 flex items-center justify-between">
                                     <h2 className="font-semibold">Give the agent its goal</h2>
-                                    <button onClick={() => { setValues(example(tool)); setError(''); if (status === 'error') setStatus('idle') }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-violet-600 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10">
+                                    <button onClick={() => { setValues(example(tool, values)); setError(''); if (status === 'error') setStatus('idle') }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-violet-600 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10">
                                         <Wand2 size={13} /> Try an example
                                     </button>
                                 </div>
                                 <form onSubmit={e => { e.preventDefault(); execute() }} className="grid grid-cols-2 gap-4">
-                                    {cfg.fields.map(f => (
+                                    {visibleFields(tool, values).map(f => (
                                         <FieldInput
                                             key={f.name}
                                             field={f}
                                             value={values[f.name]}
-                                            hidden={tool === 'code' && f.name === 'code' && values.mode !== 'debug'}
                                             uploading={uploading === f.name}
                                             onUpload={file => upload(f.name, file)}
+                                            fileInfo={values[`${f.name}__file`]}
+                                            onClearFile={() => setValues(s => ({ ...s, [f.name]: '', [`${f.name}__file`]: undefined }))}
                                             onChange={v => setValues(s => ({ ...s, [f.name]: v }))}
                                         />
                                     ))}
@@ -276,7 +310,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                                         disabled={status === 'running' || !user}
                                         className={`col-span-2 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r ${cfg.accent} py-3 text-sm font-semibold text-white shadow-lg transition hover:brightness-110 disabled:opacity-60`}
                                     >
-                                        {status === 'running' ? <><Loader2 size={16} className="animate-spin" /> Agent is working…</> : <><Sparkles size={16} /> {cfg.runLabel}</>}
+                                        {status === 'running' && !opening ? <><Loader2 size={16} className="animate-spin" /> Agent is working…</> : <><Sparkles size={16} /> {cfg.runLabel}</>}
                                     </button>
                                 </form>
                             </section>
@@ -303,7 +337,13 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                     {/* right: status / result */}
                     <main className="min-w-0">
                         <AnimatePresence mode="wait">
-                            {status === 'running' && !run && (
+                            {opening && (
+                                <motion.p key="opening" role="status" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-10 text-sm text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+                                    <Loader2 size={18} className="animate-spin text-violet-500" /> Opening your saved result…
+                                </motion.p>
+                            )}
+
+                            {status === 'running' && !run && !opening && (
                                 <motion.div key="running" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-2xl border border-slate-200/80 bg-white p-8 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
                                     <div className="mx-auto max-w-md">
                                         <div className="mb-6 flex items-center gap-3">
@@ -354,7 +394,7 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
                                             <button onClick={() => setFormOpen(o => !o)} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-white dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5">
                                                 <PanelLeftOpen size={15} />{formOpen ? 'Hide inputs' : 'Edit inputs'}
                                             </button>
-                                            <button onClick={() => { setRun(null); setStatus('idle'); setFormOpen(true); setValues(defaults(tool)); window.history.replaceState(null, '', window.location.pathname) }} className={`flex items-center gap-1.5 rounded-lg bg-gradient-to-r ${cfg.accent} px-3 py-2 text-sm font-semibold text-white`}>
+                                            <button onClick={newRun} className={`flex items-center gap-1.5 rounded-lg bg-gradient-to-r ${cfg.accent} px-3 py-2 text-sm font-semibold text-white`}>
                                                 <Plus size={15} /> New run
                                             </button>
                                         </div>
@@ -374,11 +414,14 @@ export function AgentWorkspace({ tool }: { tool: AgentToolId }) {
 
 const inputCls = 'w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-[14px] outline-none transition focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-white/[0.04] dark:focus:bg-white/[0.06]'
 
-function FieldInput({ field: f, value, onChange, hidden, onUpload, uploading }: {
-    field: Field; value: any; onChange: (v: any) => void; hidden?: boolean; onUpload: (f: File) => void; uploading: boolean
+type FileInfo = { name: string; words: number; truncated?: boolean; example?: boolean }
+
+function FieldInput({ field: f, value, onChange, onUpload, uploading, fileInfo, onClearFile }: {
+    field: Field; value: any; onChange: (v: any) => void; onUpload: (f: File) => void; uploading: boolean
+    fileInfo?: FileInfo; onClearFile: () => void
 }) {
     const fileRef = useRef<HTMLInputElement>(null)
-    if (hidden) return null
+    if (f.type === 'file') return <FileDrop field={f} value={value} info={fileInfo} uploading={uploading} onUpload={onUpload} onClear={onClearFile} />
     const span = 'half' in f && f.half ? 'col-span-2 sm:col-span-1 lg:col-span-1' : 'col-span-2'
     const label = <span className="mb-1.5 block text-[13px] font-medium text-slate-700 dark:text-slate-300">{f.label}</span>
 
@@ -443,7 +486,7 @@ function FieldInput({ field: f, value, onChange, hidden, onUpload, uploading }: 
                             <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="mb-1.5 flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-violet-600 hover:bg-violet-50 disabled:opacity-60 dark:text-violet-300 dark:hover:bg-violet-500/10">
                                 {uploading ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Upload file
                             </button>
-                            <input ref={fileRef} type="file" accept=".pdf,.txt,.md,.markdown,.py,.js,.ts,.tsx,.jsx,.java,.c,.cpp,.cs,.go,.html,.css,.json" className="hidden" onChange={e => { const file = e.target.files?.[0]; if (file) onUpload(file); e.target.value = '' }} />
+                            <input ref={fileRef} type="file" accept=".pdf,.docx,.txt,.md,.markdown,.py,.js,.ts,.tsx,.jsx,.java,.c,.cpp,.cs,.go,.html,.css,.json" className="hidden" onChange={e => { const file = e.target.files?.[0]; if (file) onUpload(file); e.target.value = '' }} />
                         </>
                     )}
                 </div>
@@ -459,3 +502,77 @@ function FieldInput({ field: f, value, onChange, hidden, onUpload, uploading }: 
     }
     return <label className={span}>{label}<input value={value} onChange={e => onChange(e.target.value)} placeholder={f.placeholder} className={inputCls} /></label>
 }
+
+/** Upload-only input: drop or pick a file, then show that it was uploaded and read. */
+function FileDrop({ field, value, info, uploading, onUpload, onClear }: {
+    field: Extract<Field, { type: 'file' }>; value: string; info?: FileInfo; uploading: boolean
+    onUpload: (f: File) => void; onClear: () => void
+}) {
+    const ref = useRef<HTMLInputElement>(null)
+    const [over, setOver] = useState(false)
+    const [preview, setPreview] = useState(false)
+    const has = !!String(value || '').trim()
+    const pick = () => ref.current?.click()
+    const input = (
+        <input ref={ref} type="file" accept={field.accept} className="hidden"
+            onChange={e => { const file = e.target.files?.[0]; if (file) onUpload(file); e.target.value = '' }} />
+    )
+
+    return (
+        <div className="col-span-2">
+            <span className="mb-1.5 block text-[13px] font-medium text-slate-700 dark:text-slate-300">{field.label}{field.required && <span className="text-rose-500"> *</span>}</span>
+            {input}
+            {uploading ? (
+                <div className="flex items-center gap-3 rounded-xl border border-violet-300/70 bg-violet-50/70 px-4 py-4 dark:border-violet-400/30 dark:bg-violet-500/10">
+                    <Loader2 size={20} className="shrink-0 animate-spin text-violet-600 dark:text-violet-300" />
+                    <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-800 dark:text-white">Uploading and reading your file…</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">This takes a few seconds</p>
+                    </div>
+                </div>
+            ) : has ? (
+                <div className="rounded-xl border border-emerald-300/70 bg-emerald-50/70 dark:border-emerald-400/25 dark:bg-emerald-500/[0.08]">
+                    <div className="flex items-center gap-3 px-3.5 py-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-emerald-600 shadow-sm dark:bg-white/10 dark:text-emerald-300"><FileText size={19} /></span>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-slate-800 dark:text-white" title={info?.name}>{info?.name || 'Uploaded file'}</p>
+                            <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-emerald-700 dark:text-emerald-300">
+                                <CheckCircle2 size={12} className="shrink-0" /> {info?.example ? 'Example loaded' : 'Uploaded'}
+                                <span className="text-slate-400">·</span>
+                                <span className="text-slate-500 dark:text-slate-400">{(info?.words ?? String(value).split(/\s+/).filter(Boolean).length).toLocaleString('en-IN')} words read{info?.truncated ? ' (first part)' : ''}</span>
+                            </p>
+                        </div>
+                        <button type="button" onClick={onClear} title="Remove file" aria-label="Remove file" className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500 dark:hover:bg-white/10"><X size={16} /></button>
+                    </div>
+                    <div className="flex items-center gap-1 border-t border-emerald-200/70 px-2 py-1.5 dark:border-white/10">
+                        <button type="button" onClick={() => setPreview(p => !p)} className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-white/10">
+                            {preview ? <EyeOff size={13} /> : <Eye size={13} />} {preview ? 'Hide preview' : 'Preview text'}
+                        </button>
+                        <button type="button" onClick={pick} className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-white/10">
+                            <RefreshCw size={12} /> Replace file
+                        </button>
+                    </div>
+                    {preview && (
+                        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-emerald-200/70 px-3.5 py-3 font-sans text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:text-slate-300">{String(value).slice(0, 3000)}{String(value).length > 3000 ? '…' : ''}</pre>
+                    )}
+                </div>
+            ) : (
+                <button
+                    type="button"
+                    onClick={pick}
+                    onDragOver={e => { e.preventDefault(); setOver(true) }}
+                    onDragLeave={() => setOver(false)}
+                    onDrop={e => { e.preventDefault(); setOver(false); const file = e.dataTransfer.files?.[0]; if (file) onUpload(file) }}
+                    className={`group flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors ${over
+                        ? 'border-violet-500 bg-violet-50 dark:bg-violet-500/10'
+                        : 'border-slate-300 hover:border-violet-400 hover:bg-violet-50/50 dark:border-white/15 dark:hover:border-violet-400/60 dark:hover:bg-violet-500/[0.06]'}`}
+                >
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-violet-100 text-violet-600 transition-transform group-hover:-translate-y-0.5 dark:bg-violet-500/15 dark:text-violet-300"><Upload size={19} /></span>
+                    <span className="text-sm font-semibold text-slate-800 dark:text-white">Upload your {field.label.replace(' (optional)', '').replace(/^Your /, '').toLowerCase()}</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">Drag & drop or click to choose · {field.hint}</span>
+                </button>
+            )}
+        </div>
+    )
+}
+
